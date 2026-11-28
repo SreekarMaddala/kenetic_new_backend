@@ -1,5 +1,5 @@
 """Group settlement receipts against an immutable monthly payroll register."""
-from common import audit, gang_workforce, payroll_records, storage
+from common import audit, gang_advances, personal_advances, legacy_gang_payroll, payroll_records, storage
 from common.dynamo import get_table
 from common.workflow_helpers import clean, now
 
@@ -38,10 +38,14 @@ def settle(table, identity, cycle, body):
         raise ValueError('This group is already settled')
     target_groups = groups - set(paid_groups) if selected == 'all' else {selected}
     members = [member for member in expanded['staff'] if group_key(member) in target_groups]
-    amount = sum(member['net'] for member in members)
+    def gang_recovery(group):
+        return cycle.get('gangAdvanceRecoveries', {}).get(group, {}).get('amount', 0)
+    amount = sum(member['net'] for member in members) - sum(gang_recovery(group) for group in target_groups)
+    allocated_advance = sum(cycle.get('gangAdvanceRecoveries', {}).get(group, {}).get('allocationAmount', 0) for group in target_groups)
+    allocated_advance += sum(entry['amount'] for entry in cycle.get('workerAdvanceRecoveries', {}).values() if entry['group'] in target_groups)
     stamp = now()
     for group in target_groups:
-        paid_groups[group] = {'amount': sum(member['net'] for member in members if group_key(member) == group),
+        paid_groups[group] = {'amount': sum(member['net'] for member in members if group_key(member) == group) - gang_recovery(group),
                               'reference': reference, 'paidAt': stamp}
     updated = dict(cycle, paidGroups=paid_groups, paidAmount=cycle.get('paidAmount', 0) + amount,
                    status='Paid' if set(paid_groups) == groups else 'Partially Paid',
@@ -50,7 +54,7 @@ def settle(table, identity, cycle, body):
         updated.update(paymentReference=reference, paidAt=stamp, paidBy=identity.user_id)
     receipt = {**receipt_key, 'entityType': 'payroll-settlement', 'orgId': cycle['orgId'],
                'projectId': cycle['projectId'], 'cycleId': cycle['cycleId'], 'month': cycle['month'],
-               'amount': amount, 'reference': reference, 'status': 'Paid', 'date': stamp[:10],
+               'amount': amount, 'allocatedAdvanceAmount': allocated_advance, 'reference': reference, 'status': 'Paid', 'date': stamp[:10],
                'paidAt': stamp, 'paidBy': identity.user_id, 'settlementGroup': selected,
                'description': f"Payroll {cycle['month']} / {selected}", 'createdAt': stamp}
     condition = '#status = :status AND createdAt = :created'
@@ -66,5 +70,7 @@ def settle(table, identity, cycle, body):
         {'Put': {'TableName': table.name, 'Item': receipt, 'ConditionExpression': 'attribute_not_exists(PK)'}},
         audit.operation(identity, 'payroll.settled', before=cycle, after=updated),
         audit.operation(identity, 'payroll.group-payment-recorded', after=receipt),
-    ] + gang_workforce.payroll_account_operations(get_table('WORKFORCE_TABLE'), identity, updated, members, True))
+    ] + legacy_gang_payroll.payroll_account_operations(get_table('WORKFORCE_TABLE'), identity, updated, members, True)
+      + gang_advances.payroll_operations(get_table('WORKFORCE_TABLE'), updated, target_groups, True)
+      + personal_advances.payroll_operations(get_table('WORKFORCE_TABLE'), updated, target_groups, True))
     return clean(payroll_records.expand(table, updated))

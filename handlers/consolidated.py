@@ -455,20 +455,20 @@ def _domain_handler(domain, event, context):
             return _response(200, {'success': True, 'data': _clean(reverse_request(table, identity, pk, org_id, record_id, data))})
         if (method == 'GET' and resource == 'labour-attendance'):
             from common import worker_views
+            if query.get('workerAdvances') == 'true':
+                from common.personal_advances import details
+                return _response(200, {'success': True, 'data': details(identity, org_id, query.get('workerId'))})
+            if query.get('gangAdvances') == 'true':
+                from common.gang_advances import details
+                return _response(200, {'success': True, 'data': details(identity, org_id, query.get('gangId'))})
             if query.get('gangRoster') == 'true':
-                from common import gang_workforce
-                day = str(query.get('date') or workflow_helpers.now()[:10])
-                if query.get('gangId'):
-                    model.validate_id('worker-gang', query['gangId'])
-                result = gang_workforce.roster(identity, table, org_id, project_id, day,
-                                                query.get('gangId'), query.get('roster') == 'true')
-                return _response(200, {'success': True, 'data': result})
+                raise ValueError('Headcount attendance has been removed. Use named labour gang attendance.')
             if query.get('gangs') == 'true':
                 require_role(identity, OPERATIONS_ADMIN, SUPER_ADMIN)
                 if project_id or record_id:
                     raise ValueError('Manage gangs from the organization Workers page')
                 items, meta = pagination.page(table, query, [identity.user_id, org_id, path, 'gangs'], pk='ORG#' + org_id, prefix='GANG#')
-                return _response(200, {'success': True, 'data': [_clean(item) for item in items], 'pagination': meta})
+                return _response(200, {'success': True, 'data': [_clean(item) for item in items if item.get('attendanceMode') != 'headcount'], 'pagination': meta})
             if record_id:
                 return _response(200, {'success': True, 'data': worker_views.profile(identity, table, org_id, project_id, record_id, query)})
             day = str(query.get('date') or workflow_helpers.now()[:10])

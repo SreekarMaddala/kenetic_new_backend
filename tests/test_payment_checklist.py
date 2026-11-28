@@ -16,7 +16,7 @@ def project(db):
 def worker(db, pid, name, gang=None, advance=0, daily_paid=False):
     call = db[0]
     body = {'name': name, 'rate': 800}
-    if gang:
+    if gang and not advance:
         body['gangId'] = gang['gangId']
     saved = data(call(api.workforce_handler, PATH, 'POST', body))
     day = {'workerId': saved['workerId'], 'projectId': pid, 'date': '2026-10-04'}
@@ -25,6 +25,11 @@ def worker(db, pid, name, gang=None, advance=0, daily_paid=False):
     if advance:
         data(call(api.workforce_handler, PATH, 'POST', dict(day, operation='advance', amount=advance,
                   description='Cash advance', requestId='advance-' + saved['workerId'])))
+        if gang:
+            # Historical personal advances taken before gang membership remain repayable.
+            get_table('WORKFORCE_TABLE').update_item(Key={'PK': f'ORG#{db[1]}', 'SK': 'WORKER#' + saved['workerId']},
+                UpdateExpression='SET gangId = :gid, gangName = :name',
+                ExpressionAttributeValues={':gid': gang['gangId'], ':name': gang['name']})
     return saved
 
 

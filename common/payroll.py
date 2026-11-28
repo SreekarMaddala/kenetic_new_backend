@@ -1,6 +1,6 @@
 """Salary configuration, immutable payroll generation and settlement."""
 from common.authz import AuthorizationError, OPERATIONS_ADMIN, SUPER_ADMIN, require_role
-from common import audit, gang_workforce, model, payroll_records, payroll_settlement, storage, worker_views
+from common import audit, gang_advances, personal_advances, legacy_gang_payroll, model, payroll_records, payroll_settlement, storage, worker_views
 from datetime import date
 from common.dynamo import get_table
 import uuid
@@ -39,8 +39,11 @@ def payroll(identity, method, path, body, pk, pid, org, query=None):
             {"Put": {"TableName": table.name, "Item": archived}},
             {"Delete": {"TableName": table.name, "Key": key, "ConditionExpression": "#s = :pending AND createdAt = :created", "ExpressionAttributeNames": {"#s": "status"}, "ExpressionAttributeValues": {":pending": "Pending", ":created": old["createdAt"]}}},
             audit.operation(identity, "payroll.reopened", old, archived),
-        ] + gang_workforce.payroll_account_operations(get_table('WORKFORCE_TABLE'), identity, old,
-                                                     payroll_records.expand(table, old)['staff'], False))
+        ] + legacy_gang_payroll.payroll_account_operations(get_table('WORKFORCE_TABLE'), identity, old,
+                                                     payroll_records.expand(table, old)['staff'], False)
+          + gang_advances.payroll_operations(get_table('WORKFORCE_TABLE'), old, set(old.get('gangAdvanceRecoveries', {})), False)
+          + personal_advances.payroll_operations(get_table('WORKFORCE_TABLE'), old,
+                {entry['group'] for entry in old.get('workerAdvanceRecoveries', {}).values()}, False))
         return {"reopened": True}
     if path.endswith("/staff"):
         if method == "GET":
@@ -120,8 +123,6 @@ def payroll(identity, method, path, body, pk, pid, org, query=None):
                       "nightShifts": w["nightShifts"], "gross": gross, "deductions": deductions,
                       "advanceRecovery": advances, "otherDeductions": w['advanceDeductions'],
                       "dailyPaid": w["dailyPaid"], "net": gross - deductions - w["dailyPaid"]})
-    gang_entries, gang_operations = gang_workforce.payroll_entries(workforce, org, pk, month)
-    staff.extend(gang_entries)
     profiles = rows(table, pk, "SALARY#")
     employees = _batch_get(get_table("USERS_TABLE"), [
         {"PK": f"ORG#{org}", "SK": f"USER#{profile['employeeId']}"} for profile in profiles
@@ -135,8 +136,12 @@ def payroll(identity, method, path, body, pk, pid, org, query=None):
         staff.append({"labourId": profile["employeeId"], "name": profile["name"], "gross": gross, "deductions": deductions, "net": gross - deductions, "salary": clean(profile)})
     if not staff:
         raise ValueError("Register workers or configure staff salaries first")
+    worker_recoveries, worker_operations = personal_advances.reserve(workforce, org, staff, month)
+    gang_recoveries, gang_operations = gang_advances.reserve(workforce, org, staff, month)
     item = {**key, "cycleId": (model.new_id("payroll")), "month": month, "projectId": pid, "orgId": org, "entityType": "payroll", "status": "Pending",
-            "staff": staff, "amount": sum(w["net"] for w in staff), "createdAt": now(), "createdBy": identity.user_id,
+            "staff": staff, "amount": sum(w["net"] for w in staff) - sum(entry['amount'] for entry in gang_recoveries.values()),
+            "gangAdvanceRecoveries": gang_recoveries, "gangAdvanceVersion": 1, "createdAt": now(), "createdBy": identity.user_id,
+            "workerAdvanceRecoveries": worker_recoveries,
             "settlementVersion": 1, "advanceRecoveryVersion": 1, "paidAmount": 0, "paidGroups": {}}
     build = (payroll_records.save_entries(table, item))
     check = {"TableName": workforce.name, "Key": revision_key, "ConditionExpression": "attribute_not_exists(revision)" if revision is None else "revision = :revision"}
@@ -155,5 +160,6 @@ def payroll(identity, method, path, body, pk, pid, org, query=None):
     if build:
         operations.append(payroll_records.publish_operation(table, build))
     operations.extend(gang_operations)
+    operations.extend(worker_operations)
     storage.transact(table, operations)
     return clean(payroll_records.expand(table, item))

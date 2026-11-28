@@ -20,7 +20,7 @@ def contribution(record):
     if kind == 'gang-cash':
         return Decimal(record['amount']) * (-1 if record['operation'] == 'gang_advance_return' else 1)
     if kind == 'payroll-settlement' and status == 'paid':
-        return Decimal(record.get('amount', 0))
+        return Decimal(record.get('amount', 0)) + Decimal(record.get('allocatedAdvanceAmount', 0))
     if kind == 'payroll' and record.get('settlementVersion'):
         return Decimal(0)  # Individual settlement receipts post the cash exactly once.
     if (kind in {'expense', 'payment'} and status == 'approved') or (kind == 'payroll' and status == 'paid'):

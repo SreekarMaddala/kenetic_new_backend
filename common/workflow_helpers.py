@@ -111,3 +111,12 @@ def assignment_names(ids, org):
 def re_id(value):
     import re
     return bool(re.fullmatch(r"[A-Za-z0-9_-]{8,80}", value))
+
+
+def versioned_put(table, before, after):
+    operation = {'TableName': table.name, 'Item': after,
+                 'ConditionExpression': '#v = :v' if 'version' in before else 'attribute_not_exists(#v)',
+                 'ExpressionAttributeNames': {'#v': 'version'}}
+    if 'version' in before:
+        operation['ExpressionAttributeValues'] = {':v': before['version']}
+    return {'Put': operation}

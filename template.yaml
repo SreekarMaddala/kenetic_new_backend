@@ -529,6 +529,14 @@ Resources:
       - DynamoDBCrudPolicy:
           TableName:
             Fn::Sub: ${ProjectName}-vendors-contractors-${Environment}
+      - DynamoDBReadPolicy:
+          TableName:
+            Fn::Sub: ${ProjectName}-finance-${Environment}
+      - Statement:
+        - Effect: Allow
+          Action: dynamodb:BatchGetItem
+          Resource:
+            Fn::Sub: arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ProjectName}-finance-${Environment}
       - Statement:
         - Effect: Allow
           Action: dynamodb:ConditionCheckItem
@@ -863,6 +871,14 @@ Resources:
             Fn::Sub: ${ProjectName}-reporting-${Environment}
       - Statement:
         - Effect: Allow
+          Action: dynamodb:TransactWriteItems
+          Resource:
+          - Fn::Sub: arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ProjectName}-payroll-${Environment}
+          - Fn::Sub: arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ProjectName}-workforce-${Environment}
+          - Fn::Sub: arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ProjectName}-reporting-${Environment}
+          - Fn::Sub: arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ProjectName}-audit-events-${Environment}
+      - Statement:
+        - Effect: Allow
           Action: dynamodb:ConditionCheckItem
           Resource:
             Fn::Sub: arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ProjectName}-payroll-${Environment}
@@ -874,6 +890,7 @@ Resources:
           - Fn::Sub: arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ProjectName}-projects-${Environment}
           - Fn::Sub: arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ProjectName}-users-${Environment}
           - Fn::Sub: arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ProjectName}-workforce-${Environment}
+          - Fn::Sub: arn:aws:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ProjectName}-payroll-${Environment}
       Events:
         AttendanceMethodGet:
           Type: HttpApi
@@ -2109,6 +2126,21 @@ Resources:
       - DynamoDBCrudPolicy:
           TableName:
             Fn::Sub: ${ProjectName}-reporting-${Environment}
+      - Statement:
+        - Effect: Allow
+          Action:
+          - dynamodb:PutItem
+          - dynamodb:UpdateItem
+          Resource:
+            Fn::Sub: arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ProjectName}-workforce-${Environment}
+      - Statement:
+        - Effect: Allow
+          Action: dynamodb:TransactWriteItems
+          Resource:
+          - Fn::Sub: arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ProjectName}-payroll-${Environment}
+          - Fn::Sub: arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ProjectName}-workforce-${Environment}
+          - Fn::Sub: arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ProjectName}-reporting-${Environment}
+          - Fn::Sub: arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ProjectName}-audit-events-${Environment}
       - Statement:
         - Effect: Allow
           Action: dynamodb:ConditionCheckItem

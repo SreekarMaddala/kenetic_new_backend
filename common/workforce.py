@@ -25,17 +25,14 @@ def labour_list(table, pk, day, roster=False, selected_workers=None):
     date.fromisoformat(day)
     org, pid = pk.removeprefix("ORG#").split("#PROJECT#", 1)
     if (selected_workers is not None):
-        from common import gang_workforce
-        gang_ids = {worker['gangId'] for worker in selected_workers if worker.get('gangId')}
-        gangs = worker_views.batch_rows(table, [{'PK': f'ORG#{org}', 'SK': 'GANG#' + gid} for gid in gang_ids])
-        selected_workers = [worker for worker in selected_workers if not gang_workforce.active_on(
-            gangs.get((f'ORG#{org}', 'GANG#' + str(worker.get('gangId'))), {}), day)]
         result = []
         keys = [key for worker in selected_workers for key in ({'PK': pk, 'SK': model.daily_key(worker['workerId'], day)}, {'PK': pk, 'SK': f"WORKER-MONTH#{day[:7]}#{worker['workerId']}"})]
         snapshots = worker_views.batch_rows(table, keys)
         for worker in selected_workers:
             wid = worker['workerId']
             current = snapshots.get((pk, model.daily_key(wid, day)), {})
+            if worker.get('status', 'Active') != 'Active' and not current:
+                continue
             month = snapshots.get((pk, f'WORKER-MONTH#{day[:7]}#{wid}'), {})
             prefix = f'ALLOCATION#{wid}#'
             allocations = table.query(KeyConditionExpression=Key('PK').eq(f'ORG#{org}') & Key('SK').between(prefix, prefix + day),
@@ -45,7 +42,7 @@ def labour_list(table, pk, day, roster=False, selected_workers=None):
             if not roster and allocated_project != pid and not month:
                 continue
             gross, paid = month.get('grossWages', 0), month.get('dailyPaid', 0)
-            result.append(dict(clean(worker), status=current.get('status', 'Absent'), nightShift=current.get('nightShift', False),
+            result.append(dict(clean(worker), workerStatus=worker.get('status', 'Active'), status=current.get('status', 'Absent'), nightShift=current.get('nightShift', False),
                                attendanceRecorded=bool(current), paymentStatus=current.get('paymentStatus', 'Not paid'),
                                allocatedProjectId=allocated_project, allocationDate=allocation.get('date'),
                                allocationConfirmed=allocation.get('date') == day and allocated_project == pid,
@@ -74,6 +71,8 @@ def labour_list(table, pk, day, roster=False, selected_workers=None):
     for w in workers:
         wid = w["labourAttendanceId"]
         logs = logs_by_worker[wid]
+        if w.get('status', 'Active') != 'Active' and not logs:
+            continue
         current = next((r for r in logs if r["date"] == day), {})
         allocation = latest_allocation.get(wid, {})
         allocated_project = allocation.get("projectId", w.get("projectId"))
@@ -82,7 +81,7 @@ def labour_list(table, pk, day, roster=False, selected_workers=None):
         deductions = deductions_by_worker[wid]
         gross = sum(r.get("wage", daily_wage(r.get("rate", w["rate"]), r["status"], bool(r.get("nightShift")))) for r in logs)
         paid = sum(r.get("wage", 0) for r in logs if r.get("paymentStatus") == "Paid")
-        result.append(dict(clean(w), status=current.get("status", "Absent"), nightShift=current.get("nightShift", False),
+        result.append(dict(clean(w), workerStatus=w.get('status', 'Active'), status=current.get("status", "Absent"), nightShift=current.get("nightShift", False),
                            attendanceRecorded=bool(current), paymentStatus=current.get("paymentStatus", "Not paid"),
                            allocatedProjectId=allocated_project, allocationDate=allocation.get("date"),
                            allocationConfirmed=allocation.get("date") == day and allocated_project == pid,
@@ -99,16 +98,13 @@ def labour(identity, method, body, query, pk, org, pid):
     table = get_table(("WORKFORCE_TABLE"))
     day = str(body.get("date") or query.get("date") or now()[:10])
     date.fromisoformat(day)
-    if method == 'POST' and body.get('operation') in {'gang_configure', 'gang_allocate', 'gang_attendance', 'gang_advance', 'gang_advance_return'}:
-        from common import gang_workforce
-        return gang_workforce.handle(identity, body, pk, org, pid, day)
     if not pid:
         require_role(identity, OPERATIONS_ADMIN, SUPER_ADMIN)
         if method == "GET":
             workers = (rows(table, f'ORG#{org}', 'WORKER#'))
             return [clean(w) for w in workers]
         operation = body.get("operation", "attendance" if body.get("workerId") or body.get("labourAttendanceId") else "register")
-        if method != "POST" or operation not in {"register", "gang_create"}:
+        if method != "POST" or operation not in {"register", "gang_create", "gang_leader", "advance", "gang_advance_record", "worker_update", "worker_status", "worker_membership", "gang_update", "gang_status"}:
             raise ValueError("A projectId is required for allocation and attendance")
     if method == "GET":
         roster = query.get("roster") == "true"
@@ -127,6 +123,40 @@ def labour(identity, method, body, query, pk, org, pid):
     if body.get('requestId') and not re_id(str(body['requestId'])):
         raise ValueError('Invalid requestId')
     operation = body.get("operation", "attendance" if body.get("workerId") or body.get("labourAttendanceId") else "register")
+    if operation in {'worker_update', 'worker_status', 'worker_membership', 'gang_update', 'gang_status'}:
+        from common.workforce_management import manage
+        return manage(identity, table, body, org, pid)
+    if operation == 'gang_advance_record':
+        from common.gang_advances import record
+        return record(identity, body, org, pid)
+    if operation == 'advance' and not pid:
+        from common.personal_advances import record
+        return record(identity, body, org)
+    if operation == 'gang_leader':
+        require_role(identity, OPERATIONS_ADMIN, SUPER_ADMIN)
+        if pid:
+            raise ValueError('Assign gang leaders from the organization Workers page')
+        gang_key = {'PK': f'ORG#{org}', 'SK': 'GANG#' + body['gangId']}
+        gang = table.get_item(Key=gang_key, ConsistentRead=True).get('Item')
+        leader_key = {'PK': f'ORG#{org}', 'SK': 'WORKER#' + body['leaderId']}
+        leader = table.get_item(Key=leader_key, ConsistentRead=True).get('Item')
+        if not gang or gang.get('status') != 'Active' or gang.get('orgId') != org:
+            raise ValueError('Choose an active gang in this organization')
+        if not leader or leader.get('orgId') != org or leader.get('gangId') != gang['gangId'] or leader.get('status', 'Active') != 'Active':
+            raise ValueError('Choose a gang leader from this gang\'s members')
+        if body['expectedVersion'] != gang.get('version', 0):
+            raise ValueError('Gang changed. Refresh before assigning its leader.')
+        updated = {**gang, 'leaderId': leader['workerId'], 'leaderName': leader['name'],
+                   'version': gang.get('version', 0) + 1, 'updatedAt': now()}
+        from common.workflow_helpers import versioned_put
+        leader_check = {'TableName': table.name, 'Key': leader_key,
+                        'ConditionExpression': 'gangId = :gid AND #name = :name AND (attribute_not_exists(#s) OR #s = :active)',
+                        'ExpressionAttributeNames': {'#s': 'status', '#name': 'name'},
+                        'ExpressionAttributeValues': {':gid': gang['gangId'], ':active': 'Active', ':name': leader['name']}}
+        storage.transact(table, [versioned_put(table, gang, updated),
+            {'ConditionCheck': leader_check},
+            audit.operation(identity, 'gang.leader-assigned', gang, updated)])
+        return clean(updated)
     if operation == 'gang_create':
         require_role(identity, OPERATIONS_ADMIN, SUPER_ADMIN)
         if pid:
@@ -136,17 +166,48 @@ def labour(identity, method, body, query, pk, org, pid):
             raise ValueError('Enter a gang name of up to 128 characters')
         gang_id = model.new_id('worker-gang', name.casefold())
         gang_key = {'PK': f'ORG#{org}', 'SK': 'GANG#' + gang_id}
-        existing = table.get_item(Key=gang_key, ConsistentRead=True).get('Item')
+        existing = next((row for row in rows(table, f'ORG#{org}', 'GANG#')
+                         if row.get('name', '').casefold() == name.casefold()), None)
         if existing:
-            if body.get('attendanceMode') == 'headcount' and any(existing.get(field) != body.get(field) for field in ('attendanceMode', 'size', 'rate', 'headcountFrom')):
-                raise ValueError('A gang with this name already exists. Open it to edit its team size and rate.')
+            if existing.get('attendanceMode') == 'headcount':
+                raise ValueError('This name belongs to a retired headcount gang. Remove its old records before reusing the name.')
+            if existing.get('status', 'Active') != 'Active':
+                raise ValueError('This gang already exists. Reactivate it from Workforce management.')
+            if 'memberIds' in body and set(existing.get('memberIds', [])) != set(body['memberIds']):
+                raise ValueError('A gang with this name already exists with different members')
             return clean(existing)
+        if table.get_item(Key=gang_key, ConsistentRead=True).get('Item'):
+            # A renamed gang retains its identity; its former name can be reused.
+            gang_id = model.new_id('worker-gang')
+            gang_key = {'PK': f'ORG#{org}', 'SK': 'GANG#' + gang_id}
         gang = {**gang_key, 'gangId': gang_id, 'name': name, 'entityType': 'worker-gang',
                 'orgId': org, 'status': 'Active', 'createdAt': now(), 'createdBy': identity.user_id}
-        if body.get('attendanceMode') == 'headcount':
-            from common import gang_workforce
-            gang.update(gang_workforce.settings(body, day))
-        audit.put(table, identity, gang, ConditionExpression='attribute_not_exists(PK)')
+        from common.workforce_management import claim_name
+        name_claim = claim_name(table, org, gang_id, name)
+        if 'memberIds' in body:
+            member_ids = body['memberIds']
+            if not member_ids or len(set(member_ids)) != len(member_ids):
+                raise ValueError('Select onboarded labourers without duplicates')
+            members = []
+            for member_id in member_ids:
+                member = table.get_item(Key={'PK': f'ORG#{org}', 'SK': 'WORKER#' + member_id}, ConsistentRead=True).get('Item')
+                if not member or member.get('orgId') != org or member.get('gangId') or member.get('status') in {'Inactive', 'Archived'}:
+                    raise ValueError('Select available onboarded labourers in this organization')
+                members.append(member)
+            gang.update(memberIds=member_ids, size=len(member_ids))
+            operations = [{'Put': {'TableName': table.name, 'Item': gang, 'ConditionExpression': 'attribute_not_exists(PK)'}}, name_claim]
+            for member in members:
+                operations.append({'Update': {'TableName': table.name,
+                    'Key': {'PK': member['PK'], 'SK': member['SK']},
+                    'UpdateExpression': 'SET gangId = :gid, gangName = :name ADD #v :one',
+                    'ExpressionAttributeNames': {'#v': 'version', '#s': 'status'},
+                    'ConditionExpression': 'attribute_exists(PK) AND attribute_not_exists(gangId) AND (attribute_not_exists(#s) OR #s = :active)',
+                    'ExpressionAttributeValues': {':gid': gang_id, ':name': name, ':one': 1, ':active': 'Active'}}})
+            operations.append(audit.operation(identity, 'gang.created', after=gang))
+            storage.transact(table, operations)
+            return clean(gang)
+        storage.transact(table, [{'Put': {'TableName': table.name, 'Item': gang, 'ConditionExpression': 'attribute_not_exists(PK)'}},
+                                 name_claim, audit.operation(identity, 'gang.created', after=gang)])
         return clean(gang)
     if operation == "attendance":
         require_role(identity, SUPERVISOR)
@@ -162,9 +223,10 @@ def labour(identity, method, body, query, pk, org, pid):
         item = {**key, "labourAttendanceId": wid, "workerId": wid, "name": body["name"], "rate": rate, "type": body.get("type", "Skilled"),
                 "bankName": body.get("bankName", ""), "accNo": body.get("accNo", ""), "entityType": "worker", "orgId": org,
                 "projectId": pid, "createdAt": now(), "createdBy": identity.user_id}
+        gang_operations = []
         if body.get('gangId'):
             gang = table.get_item(Key={'PK': f'ORG#{org}', 'SK': 'GANG#' + body['gangId']}, ConsistentRead=True).get('Item')
-            if not gang or gang.get('orgId') != org or gang.get('status') != 'Active':
+            if not gang or gang.get('orgId') != org or gang.get('status') != 'Active' or gang.get('attendanceMode') == 'headcount':
                 raise ValueError('Choose an active gang in this organization')
             item.update(gangId=gang['gangId'], gangName=gang['name'])
         if operation == 'register_allocate':
@@ -174,6 +236,14 @@ def labour(identity, method, body, query, pk, org, pid):
             if any(worker.get(field) != item.get(field) for field in ('name', 'rate', 'type', 'bankName', 'accNo', 'projectId', 'gangId', 'onboardedDate')):
                 raise ValueError('Worker ID already used for different data')
             return clean(worker)
+        if body.get('gangId'):
+            from common.workforce_management import revised
+            from common.workflow_helpers import versioned_put
+            member_ids = [row['workerId'] for row in rows(table, f'ORG#{org}', 'WORKER#') if row.get('gangId') == gang['gangId']]
+            if len(member_ids) >= 80:
+                raise ValueError('A gang can have at most 80 members')
+            member_ids.append(wid)
+            gang_operations.append(versioned_put(table, gang, revised(gang, memberIds=member_ids, size=len(member_ids))))
         if operation == 'register_allocate':
             payroll = get_table('PAYROLL_TABLE')
             cycle_key = {'PK': pk, 'SK': f'PAYROLL#{day[:7]}'}
@@ -183,7 +253,7 @@ def labour(identity, method, body, query, pk, org, pid):
                           'entityType': 'worker-allocation', 'workerId': wid, 'labourId': wid,
                           'projectId': pid, 'orgId': org, 'date': day, 'version': 1,
                           'confirmedBy': identity.user_id, 'confirmedAt': now()}
-            storage.transact(table, [
+            storage.transact(table, gang_operations + [
                 {'Put': {'TableName': table.name, 'Item': item, 'ConditionExpression': 'attribute_not_exists(PK)'}},
                 {'Put': {'TableName': table.name, 'Item': allocation, 'ConditionExpression': 'attribute_not_exists(PK)'}},
                 {'ConditionCheck': {'TableName': payroll.name, 'Key': cycle_key, 'ConditionExpression': 'attribute_not_exists(PK)'}},
@@ -193,16 +263,17 @@ def labour(identity, method, body, query, pk, org, pid):
                 audit.operation(identity, 'worker.allocated', after=allocation),
             ])
             return clean(item)
-        audit.put(table, identity, item, ConditionExpression="attribute_not_exists(PK)")
+        storage.transact(table, gang_operations + [
+            {'Put': {'TableName': table.name, 'Item': item, 'ConditionExpression': 'attribute_not_exists(PK)'}},
+            audit.operation(identity, 'worker.created', after=item),
+        ])
         return clean(item)
     if not worker or worker.get("orgId") != org:
         raise ValueError("Worker does not exist in this organization")
-    gang = None
-    if worker.get('gangId'):
-        from common import gang_workforce
-        gang = table.get_item(Key={'PK': f'ORG#{org}', 'SK': 'GANG#' + worker['gangId']}, ConsistentRead=True).get('Item')
-        if gang and gang_workforce.active_on(gang, day):
-            raise ValueError('This gang uses headcounts. Record attendance and advances on the gang card.')
+    if worker.get('status', 'Active') != 'Active' and operation in {'allocate', 'attendance', 'advance'}:
+        raise ValueError('Reactivate this labourer before recording new attendance, allocations or advances')
+    if operation == 'advance' and worker.get('gangId'):
+        raise ValueError('Record this advance for the whole gang through its assigned leader')
     allocation_key = {"PK": f"ORG#{org}", "SK": f"ALLOCATION#{wid}#{day}"}
     if operation == "allocate":
         require_role(identity, OPERATIONS_ADMIN, SUPER_ADMIN)
@@ -364,8 +435,10 @@ def labour(identity, method, body, query, pk, org, pid):
             "nightShift": night_shift, "orgId": org, "projectId": pid, "updatedAt": now(),
             "createdAt": existing.get("createdAt", now()), "createdBy": existing.get("createdBy", identity.user_id),
             "updatedBy": identity.user_id, "version": version + 1}
-    if gang:
-        item.update(gangId=gang['gangId'], gangName=gang['name'])
+    # Corrections retain the gang recorded when these wages were first earned.
+    source = existing if existing else worker
+    if source.get('gangId'):
+        item.update(gangId=source['gangId'], gangName=source.get('gangName', ''))
     if existing and all(existing.get(field, False if field == "nightShift" else None) == item[field]
                         for field in ("status", "paymentStatus", "wage", "nightShift")):
         return clean(existing)

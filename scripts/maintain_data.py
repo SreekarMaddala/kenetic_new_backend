@@ -14,10 +14,13 @@ from common.resource_names import PROJECT_NAME, ENVIRONMENTS, table_names
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('operation', choices=['reconcile-spending', 'reconcile-stock', 'reconcile-reports', 'backfill-directory', 'cleanup-payroll'])
+    parser.add_argument('operation', choices=['reconcile-spending', 'reconcile-stock', 'reconcile-reports', 'backfill-directory', 'cleanup-payroll', 'cleanup-headcount-gangs'])
     parser.add_argument('--org-id', required=True)
     parser.add_argument('--project-id')
     parser.add_argument('--cycle-id')
+    parser.add_argument('--gang-id', help='Limit headcount cleanup to one retired gang')
+    parser.add_argument('--preserve-paid-payroll', action='store_true',
+                        help='Remove retired operational data while retaining fully paid payroll snapshots; unpaid payroll still blocks cleanup')
     parser.add_argument('--environment', choices=ENVIRONMENTS, default='dev')
     parser.add_argument('--project-name', default=PROJECT_NAME)
     parser.add_argument('--region', default='ap-south-1')
@@ -42,7 +45,10 @@ def main():
         if not employee or employee.get('status') != 'Active' or employee.get('role') not in {'operations_admin', 'super_admin'}:
             parser.error('The audit actor must be an active administrator in this organization')
     identity = Identity(args.actor_id or 'preview', args.org_id, frozenset({'operations_admin'}))
-    if args.operation == 'reconcile-spending':
+    if args.operation == 'cleanup-headcount-gangs':
+        from common.retired_headcount_cleanup import cleanup
+        result = cleanup(identity, args.org_id, args.apply, args.gang_id, args.preserve_paid_payroll)
+    elif args.operation == 'reconcile-spending':
         result = reconciliation.reconcile(identity, args.org_id, args.project_id, args.apply)
     elif args.operation == 'reconcile-stock':
         result = reconciliation.reconcile_stock(identity, args.org_id, args.apply)
