@@ -125,7 +125,7 @@ def _resource(path):
         (r"/issues", "issue"), (r"/inspections", "inspection"), (r"/equipment", "equipment"),
         (r"/drawings", "drawing"), (r"/documents", "document"),
         (r"/vendors", "vendor"), (r"/inventory", "inventory-item"),
-        (r"/warehouse/(grn|issue-vouchers)", "warehouse-event"),
+        (r"/warehouse/(grn|issue-vouchers|adjustments)", "warehouse-event"),
         (r"/bills", "bill"), (r"/expenses", "expense"), (r"/payments", "payment"),
         (r"/payroll", "payroll"), (r"/settings", "setting"), (r"/projects", "project"),
     )
@@ -161,7 +161,7 @@ def _item_id(path, resource):
         return segments[3]
     if resource == "labour-attendance" and len(segments) >= 4 and segments[0] == "supervisor" and segments[1] == "labour" and segments[2] == "attendance":
         return segments[3]
-    if resource == "warehouse-event" and len(segments) >= 3 and segments[0] == "warehouse" and segments[1] in {"grn", "issue-vouchers"}:
+    if resource == "warehouse-event" and len(segments) >= 3 and segments[0] == "warehouse" and segments[1] in {"grn", "issue-vouchers", "adjustments"}:
         return segments[2]
     return None
 
@@ -249,7 +249,7 @@ def _check_route(domain, path, method):
         "field-operations": r"/supervisor/(?:dpr|materials/(?:grn|indents|stock)|logistics/trips)",
         "site-control": r"/projects/[^/]+/(?:issues|inspections|equipment)",
         "document-control": r"/projects/[^/]+/(?:drawings|documents)",
-        "supply-chain": r"/(?:vendors|inventory|warehouse/(?:grn|issue-vouchers))",
+        "supply-chain": r"/(?:vendors|inventory|warehouse/(?:grn|issue-vouchers|adjustments))",
         "finance": r"/(?:payments|expenses|projects/[^/]+/(?:payments|bills|expenses))",
         "governance": r"/(?:settings|projects/[^/]+/payroll)",
     }
@@ -367,7 +367,7 @@ def _collection_page(identity, table, resource, path, query, pk, org):
                 prefix = 'BALANCE#'
         else:
             query_pk = 'ORG#' + org
-            prefix = 'WAREHOUSE-ISSUE-VOUCHERS#' if 'issue-vouchers' in path else 'WAREHOUSE-GRN#'
+            prefix = 'WAREHOUSE-ADJUSTMENTS#' if '/adjustments' in path else 'WAREHOUSE-ISSUE-VOUCHERS#' if 'issue-vouchers' in path else 'WAREHOUSE-GRN#'
     scope = [identity.user_id, org, path, sorted((k, v) for k, v in query.items() if k not in {'cursor', 'limit'})]
     items, meta = pagination.page(table, query, scope, pk=query_pk, prefix=prefix, org=None if directory else org, directory=directory)
     if not directory:

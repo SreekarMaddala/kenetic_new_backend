@@ -805,6 +805,9 @@
         "minimum": 0,
         "type": "integer"
       },
+      "extraHalfDay": {
+        "type": "boolean"
+      },
       "gangId": {
         "entity": "worker-gang",
         "pattern": "^gng_[0-9a-f]{32}$",

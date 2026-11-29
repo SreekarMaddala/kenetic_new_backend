@@ -9,6 +9,9 @@ from common.workflow_helpers import HttpError, clean, material_kind, now, number
 
 def stock(identity, method, path, body, pk, org, pid):
     table = get_table("INVENTORY_TABLE")
+    if '/adjustments' in path or (path.startswith('/warehouse/grn/') and path.endswith('/reverse')):
+        from common.warehouse_corrections import correct
+        return correct(identity, table, method, path, body, org, pid)
     central = f"ORG#{org}"
     if path.endswith("/stock"):
         if method != "GET":

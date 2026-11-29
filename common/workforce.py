@@ -42,7 +42,7 @@ def labour_list(table, pk, day, roster=False, selected_workers=None):
             if not roster and allocated_project != pid and not month:
                 continue
             gross, paid = month.get('grossWages', 0), month.get('dailyPaid', 0)
-            result.append(dict(clean(worker), workerStatus=worker.get('status', 'Active'), status=current.get('status', 'Absent'), nightShift=current.get('nightShift', False),
+            result.append(dict(clean(worker), workerStatus=worker.get('status', 'Active'), status=current.get('status', 'Absent'), nightShift=current.get('nightShift', False), extraHalfDay=current.get('extraHalfDay', False),
                                attendanceRecorded=bool(current), paymentStatus=current.get('paymentStatus', 'Not paid'),
                                allocatedProjectId=allocated_project, allocationDate=allocation.get('date'),
                                allocationConfirmed=allocation.get('date') == day and allocated_project == pid,
@@ -79,9 +79,9 @@ def labour_list(table, pk, day, roster=False, selected_workers=None):
         if not roster and allocated_project != pid and not logs:
             continue
         deductions = deductions_by_worker[wid]
-        gross = sum(r.get("wage", daily_wage(r.get("rate", w["rate"]), r["status"], bool(r.get("nightShift")))) for r in logs)
+        gross = sum(r.get("wage", daily_wage(r.get("rate", w["rate"]), r["status"], bool(r.get("nightShift")), bool(r.get("extraHalfDay")))) for r in logs)
         paid = sum(r.get("wage", 0) for r in logs if r.get("paymentStatus") == "Paid")
-        result.append(dict(clean(w), workerStatus=w.get('status', 'Active'), status=current.get("status", "Absent"), nightShift=current.get("nightShift", False),
+        result.append(dict(clean(w), workerStatus=w.get('status', 'Active'), status=current.get("status", "Absent"), nightShift=current.get("nightShift", False), extraHalfDay=current.get("extraHalfDay", False),
                            attendanceRecorded=bool(current), paymentStatus=current.get("paymentStatus", "Not paid"),
                            allocatedProjectId=allocated_project, allocationDate=allocation.get("date"),
                            allocationConfirmed=allocation.get("date") == day and allocated_project == pid,
@@ -415,6 +415,11 @@ def labour(identity, method, body, query, pk, org, pid):
         raise ValueError("Night shift must be true or false")
     if body["status"] == "Absent" and night_shift:
         raise ValueError("An absent worker cannot have a night shift")
+    extra_half_day = body.get("extraHalfDay", False)
+    if not isinstance(extra_half_day, bool):
+        raise ValueError("Extra half day must be true or false")
+    if extra_half_day and (body["status"] != "Present" or night_shift):
+        raise ValueError("Extra half day requires Present attendance without a night shift")
     payment_status = body.get("paymentStatus", "Not paid")
     if payment_status not in {"Paid", "Not paid"}:
         raise ValueError("Select Paid or Not paid")
@@ -431,16 +436,16 @@ def labour(identity, method, body, query, pk, org, pid):
     rate = existing.get("rate", worker["rate"])
     item = {"PK": pk, "SK": model.daily_key(wid, day), "labourId": wid, "date": day, "status": body["status"],
             "entityType": "daily-wage", "workerId": wid, "attendanceId": (model.new_id("attendance", f"{org}|{wid}|{day}")), "paymentStatus": payment_status, "rate": rate,
-            "wage": daily_wage(rate, body["status"], night_shift),
-            "nightShift": night_shift, "orgId": org, "projectId": pid, "updatedAt": now(),
+            "wage": daily_wage(rate, body["status"], night_shift, extra_half_day),
+            "nightShift": night_shift, "extraHalfDay": extra_half_day, "orgId": org, "projectId": pid, "updatedAt": now(),
             "createdAt": existing.get("createdAt", now()), "createdBy": existing.get("createdBy", identity.user_id),
             "updatedBy": identity.user_id, "version": version + 1}
     # Corrections retain the gang recorded when these wages were first earned.
     source = existing if existing else worker
     if source.get('gangId'):
         item.update(gangId=source['gangId'], gangName=source.get('gangName', ''))
-    if existing and all(existing.get(field, False if field == "nightShift" else None) == item[field]
-                        for field in ("status", "paymentStatus", "wage", "nightShift")):
+    if existing and all(existing.get(field, False if field in {"nightShift", "extraHalfDay"} else None) == item[field]
+                        for field in ("status", "paymentStatus", "wage", "nightShift", "extraHalfDay")):
         return clean(existing)
     if expected is not None and expected != version:
         raise ValueError("Attendance changed. Refresh before saving your correction.")

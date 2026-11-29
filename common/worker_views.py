@@ -61,7 +61,7 @@ def profile(identity, table, org, pid, worker_id, query):
                            'remainingAmount': row.get('remainingAmount', row['amount']), 'clearedAmount': row.get('clearedAmount', 0),
                            'version': row.get('version', 0)} for row in advances.get('Items', []) if row.get('status') not in {'Deleted', 'Cleared'}]
     result['advancesHasMore'] = bool(advances.get('LastEvaluatedKey'))
-    result['attendance'] = [{key: row[key] for key in ('date', 'status', 'nightShift', 'rate', 'wage', 'paymentStatus') if key in row} for row in rows]
+    result['attendance'] = [{key: row[key] for key in ('date', 'status', 'nightShift', 'extraHalfDay', 'rate', 'wage', 'paymentStatus') if key in row} for row in rows]
     totals = table.get_item(Key={'PK': pk, 'SK': f'WORKER-MONTH#{month}#{worker_id}'}, ConsistentRead=True).get('Item', {})
     gross = sum(row['wage'] for row in rows)
     daily_paid = sum(row['wage'] for row in rows if row.get('paymentStatus') == 'Paid')

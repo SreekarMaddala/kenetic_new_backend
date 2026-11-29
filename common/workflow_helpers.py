@@ -63,9 +63,9 @@ def number(value, label, positive=False):
     return value
 
 
-def daily_wage(rate, status, night_shift=False):
+def daily_wage(rate, status, night_shift=False, extra_half_day=False):
     fraction = {"Present": Decimal("1"), "Half Day": Decimal("0.5"), "Absent": Decimal("0")}[status]
-    return (Decimal(rate) * fraction * (2 if night_shift else 1)).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
+    return (Decimal(rate) * (fraction * (2 if night_shift else 1) + (Decimal("0.5") if extra_half_day else 0))).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP)
 
 
 def material_kind(item):

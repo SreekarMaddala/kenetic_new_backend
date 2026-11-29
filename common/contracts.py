@@ -25,7 +25,7 @@ SCHEMAS = {
     'milestone': fields('title owner description', 'progress', 'targetDate', enums={'status': ['Pending', 'In Progress', 'Completed', 'Archived']}),
     'subcontractor': fields('name contactPerson phone email trade address scopeOfWork unit description', 'contractValue quantity', 'startDate endDate requiredDate', ids={'registryId': 'subcontractor', 'contractorId': 'subcontractor'}, enums={'type': ['Contractor', 'Procurement'], 'status': ['Active', 'Inactive', 'Draft', 'Pending', 'Approved', 'Rejected']}),
     'attendance': {'location': {'type': 'object', 'properties': fields(numbers='latitude longitude accuracy'), 'required': ['latitude', 'longitude', 'accuracy']}},
-    'labour-attendance': fields('name type bankName accNo description correctionReason', 'rate amount', 'date', ids={'workerId': 'worker', 'labourAttendanceId': 'worker', 'targetProjectId': 'project', 'advanceId': 'record'}, enums={'operation': ['register', 'allocate', 'attendance', 'debit', 'advance', 'advance_clear', 'advance_delete'], 'status': ['Present', 'Half Day', 'Absent'], 'paymentStatus': ['Paid', 'Not paid']}, booleans='nightShift'),
+    'labour-attendance': fields('name type bankName accNo description correctionReason', 'rate amount', 'date', ids={'workerId': 'worker', 'labourAttendanceId': 'worker', 'targetProjectId': 'project', 'advanceId': 'record'}, enums={'operation': ['register', 'allocate', 'attendance', 'debit', 'advance', 'advance_clear', 'advance_delete'], 'status': ['Present', 'Half Day', 'Absent'], 'paymentStatus': ['Paid', 'Not paid']}, booleans='nightShift extraHalfDay'),
     'dpr': fields('summary weather', 'labourCount', 'date', enums={'status': ['Draft', 'Pending', 'Approved', 'Rejected']}),
     'material': fields('materialName name unit category priority description remarks', 'quantity qty', 'requiredDate date', ids={'catalogItemId': 'inventory-item'}, enums={'status': ['pending', 'approved', 'rejected', 'issued', 'Pending', 'Approved', 'Rejected', 'Issued']}),
     'logistics-trip': fields('vehicle driver vendor material notes receipt operator registrationNumber type capacity', 'startKm endKm liters rate helper total', 'date', enums={'tripType': ['vehicle_registration', 'vehicle', 'fuel', 'rental'], 'status': ['Active', 'Inactive', 'Archived']}),
@@ -147,6 +147,14 @@ def request_schema(resource, path, method):
     if resource in ID_FIELDS:
         props[ID_FIELDS[resource]] = {'type': 'string', 'entity': resource}
     required = list(REQUIRED.get(resource, [])) if method == 'POST' else []
+    if resource == 'warehouse-event' and path == '/warehouse/adjustments':
+        return {**fields('reason reference', 'qty expectedQuantity', 'date',
+                         ids={'itemId': 'inventory-item'},
+                         enums={'adjustmentType': ['damage', 'loss', 'count_increase', 'count_decrease']}),
+                **{key: COMMON[key] for key in ('orgId', 'requestId')}}, ['itemId', 'qty', 'adjustmentType', 'reason', 'date', 'expectedQuantity', 'requestId']
+    if resource == 'warehouse-event' and path.startswith('/warehouse/grn/') and path.endswith('/reverse'):
+        return {**fields('reason reference', dates='date'),
+                **{key: COMMON[key] for key in ('orgId', 'requestId', 'expectedVersion')}}, ['reason', 'date', 'requestId', 'expectedVersion']
     if path.endswith('/upload'):
         return fields('name contentType', 'size'), ['name', 'size', 'contentType']
     if path.endswith('/extract') or path.endswith('/invitation'):

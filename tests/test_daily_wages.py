@@ -78,3 +78,51 @@ def test_payment_correction_recalculates_amount_owed(database):
     row = report()[0]
     assert row["dailyPaid"] == 0 and row["unpaidWages"] == 800
     assert data(call(api.projects_handler, f"/projects/{PROJECT_A}"))["spent"] == 20
+
+
+def test_extra_half_day_changes_only_selected_date_and_keeps_regular_rate(database):
+    body = worker()
+    confirm(body)
+    extra = dict(body, extraHalfDay=True)
+    first = data(call(api.workforce_handler, PATH, "POST", extra, **SITE))
+    assert first["wage"] == 1200 and first["rate"] == 800
+    assert first["extraHalfDay"] is True
+    repeated = data(call(api.workforce_handler, PATH, "POST", extra, **SITE))
+    assert repeated["version"] == first["version"]
+    assert report()[0]["dailyWage"] == 1200
+    assert report()[0]["extraHalfDay"] is True
+    next_day = report("2026-09-02", **SITE)[0]
+    assert next_day["rate"] == 800 and next_day["extraHalfDay"] is False
+    assert next_day["dailyWage"] == 0 and not next_day["attendanceRecorded"]
+    second = dict(body, date="2026-09-02")
+    confirm(second)
+    saved = data(call(api.workforce_handler, PATH, "POST", second, **SITE))
+    assert saved["wage"] == 800 and saved["extraHalfDay"] is False
+    assert report("2026-09-02")[0]["grossWages"] == 2000
+    cycle = data(call(api.governance_handler, f"/projects/{PROJECT_A}/payroll", "POST", {"month": "2026-09"}))
+    assert cycle["amount"] == 2000
+
+
+@pytest.mark.parametrize("changes", [
+    {"extraHalfDay": "yes"}, {"extraHalfDay": 1},
+    {"extraHalfDay": True, "status": "Absent"},
+    {"extraHalfDay": True, "status": "Half Day"},
+    {"extraHalfDay": True, "nightShift": True},
+])
+def test_extra_half_day_rejects_invalid_combinations(database, changes):
+    body = worker()
+    confirm(body)
+    assert call(api.workforce_handler, PATH, "POST", dict(body, **changes), **SITE)["statusCode"] == 400
+
+
+def test_extra_half_day_correction_updates_daily_totals_without_changing_rate(database):
+    body = worker()
+    confirm(body)
+    data(call(api.workforce_handler, PATH, "POST", dict(body, extraHalfDay=True, paymentStatus="Paid"), **SITE))
+    assert report()[0]["dailyPaid"] == 1200
+    assert call(api.workforce_handler, PATH, "POST", dict(body, expectedVersion=1), **SITE)["statusCode"] == 400
+    data(call(api.workforce_handler, PATH, "POST", dict(body, expectedVersion=1, correctionReason="Extra half day entered by mistake"), **SITE))
+    current = report()[0]
+    assert current["rate"] == 800 and current["dailyWage"] == 800
+    assert current["grossWages"] == 800 and current["dailyPaid"] == 0
+    assert current["extraHalfDay"] is False

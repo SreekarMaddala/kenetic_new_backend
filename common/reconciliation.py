@@ -106,8 +106,14 @@ def reconcile_stock(identity, org, apply=False):
             identifier = event['itemId']
             destination = pk + '#PROJECT#' + event['targetProjectId'] if event.get('targetProjectId') else pk
             movement = event.get('movementType', 'issue' if event['recordKind'] == 'issue-vouchers' else 'receipt')
-            changes = [(destination, 'BALANCE#' + identifier, -event['qty'] if movement in {'usage', 'return'} else event['qty'])]
-            if event['recordKind'] == 'issue-vouchers':
+            if event['recordKind'] == 'adjustments':
+                changes = [(destination, 'BALANCE#' + identifier, event['quantityDelta']),
+                           (pk, 'TOTAL#' + identifier, event['quantityDelta'])]
+            else:
+                changes = [(destination, 'BALANCE#' + identifier, -event['qty'] if movement in {'usage', 'return'} else event['qty'])]
+            if event['recordKind'] == 'adjustments':
+                pass
+            elif event['recordKind'] == 'issue-vouchers':
                 if movement == 'usage':
                     changes.append((pk, 'TOTAL#' + identifier, -event['qty']))
                 else:
