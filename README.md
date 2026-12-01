@@ -70,6 +70,11 @@ python backend/scripts/deploy.py --build-only
 ```
 
 Building requires AWS SAM CLI and Python 3.13 on PATH. `--build-only` does not deploy.
+The development photo bucket `kenetic-workers-details` is in `ap-south-2`, while
+the API runs in `ap-south-1`. Keep `WorkerPhotosRegion=ap-south-2` in deployment
+parameter overrides. CloudFormation preserves an existing parameter value when
+an update omits it, even if the template default changes. Upload URLs and their
+signatures must use the bucket's region.
 The build script prepares API routes, checks architecture and contracts, builds from
 `src/`, removes bytecode caches, and imports every built handler in an isolated
 process. Deployment retains one API invocation permission per path, rather than

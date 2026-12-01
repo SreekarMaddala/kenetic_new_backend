@@ -66,6 +66,16 @@ def test_worker_photo_must_exist_and_belong_to_same_org_and_worker():
     assert call(body)['statusCode'] == 400
 
 
+def test_photo_upload_signs_for_bucket_region_when_lambda_runs_elsewhere(monkeypatch):
+    monkeypatch.setenv('AWS_REGION', 'ap-south-1')
+    monkeypatch.setenv('WORKER_PHOTOS_REGION', 'ap-south-2')
+    response = data(call({'operation': 'photo_upload', 'requestId': 'cross-region-upload',
+                          'contentType': 'image/png', 'size': len(PNG)}))
+    upload = response['upload']
+    assert upload['url'] == f'https://{BUCKET}.s3.ap-south-2.amazonaws.com/'
+    assert '/ap-south-2/s3/aws4_request' in upload['fields']['x-amz-credential']
+
+
 def test_non_image_data_is_rejected_even_with_image_content_type():
     body = details()
     boto3.client('s3').put_object(Bucket=BUCKET, Key=body['photoKey'], Body=b'not a photo', ContentType='image/png')
