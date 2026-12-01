@@ -1,9 +1,11 @@
 import json
 import pytest
-from common import model, reconciliation, storage
-from common.authz import active_identity
-from common.dynamo import get_table
-from handlers import consolidated as api
+from kinetic.shared import model
+from kinetic.accounting import reconciliation
+from kinetic.accounting import transactions as storage
+from kinetic.shared.auth import active_identity
+from kinetic.shared.database import get_table
+import lambda_api as api
 from test_security_workflows import ORG_A, ORG_B, ADMIN_B, PROJECT_A, SITE_A, database, event, data
 
 

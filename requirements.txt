@@ -1,1 +1,1 @@
-pydantic>=2.8.0
+# Runtime code uses the AWS SDK supplied by the Python Lambda runtime.

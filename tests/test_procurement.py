@@ -2,7 +2,7 @@ import json
 import pytest
 from test_security_workflows import ADMIN_A, ORG_A, PROJECT_A, PROJECT_B, SITE_A, database, event, data
 from test_subcontractors import call, onboard
-from common.dynamo import get_table
+from kinetic.shared.database import get_table
 
 SITE = {'sub': SITE_A, 'role': 'supervisor'}
 ENDPOINT = f'/projects/{PROJECT_A}/subcontractors'
@@ -52,7 +52,7 @@ def test_reverse_keeps_approval_and_audits_reason_and_actor_once(database):
     assert call(path + '/reverse', 'POST', {**body, 'reason': 'Changed reason'})['statusCode'] == 400
     assert call(path, 'PATCH', {'status': 'Pending'})['statusCode'] == 400
     assert call(path, 'PATCH', {'quantity': 99})['statusCode'] == 400
-    from common.workflow_helpers import rows
+    from kinetic.shared.values import rows
     reversals = [r for r in rows(get_table('AUDIT_EVENTS_TABLE'), f'ORG#{ORG_A}', 'AUDIT#') if r['action'] == 'procurement.reversed']
     assert len(reversals) == 1
     assert reversals[0]['before']['status'] == 'Approved' and reversals[0]['after']['status'] == 'Reversed'

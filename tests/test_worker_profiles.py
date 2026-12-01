@@ -1,6 +1,6 @@
 import json
-from common.dynamo import get_table
-from handlers import consolidated as api
+from kinetic.shared.database import get_table
+import lambda_api as api
 from test_model import app_database, data, record_attendance
 
 PATH = '/supervisor/labour/attendance'
@@ -191,8 +191,9 @@ def test_worker_advance_retry_and_payroll_lock(app_database):
     assert data(call(api.workforce_handler, PATH + '/' + wid, query=query))['summary']['deductions'] == 200
 
 
-def test_supervisor_profiles_are_project_scoped_and_bank_fields_hidden(app_database):
+def test_supervisor_profiles_are_project_scoped_and_bank_fields_hidden(app_database, monkeypatch):
     call, pid, wid = registered(app_database)
+    other = data(call(api.projects_handler, '/projects', 'POST', {'name': 'Other site', 'budget': 10000}))['projectId']
     _, org, emp, sub = app_database
     unrelated = data(call(api.workforce_handler, PATH, 'POST', {'name': 'Unrelated', 'rate': 800}))['workerId']
     data(call(api.workforce_handler, PATH, 'POST', {'workerId': wid, 'projectId': pid, 'date': '2026-10-04', 'operation': 'allocate'}))
@@ -207,3 +208,15 @@ def test_supervisor_profiles_are_project_scoped_and_bank_fields_hidden(app_datab
     assert 'Private' not in get(PATH, query)['body']
     assert get(PATH + '/' + unrelated, query)['statusCode'] == 403
     assert get(PATH + '/' + wid, {'month': '2026-10'})['statusCode'] in (400, 403)
+    signed = []
+    def sign(photo_org, worker):
+        signed.append((photo_org, worker['workerId']))
+        return 'https://private-photo.example/signed'
+    monkeypatch.setattr('kinetic.domains.workforce.identity.photo_url', sign)
+    photos = data(get(PATH, {**query, 'photos': 'true'}))
+    assert signed == [(org, wid)]
+    assert [worker['workerId'] for worker in photos] == [wid]
+    assert photos[0]['photoUrl'] == 'https://private-photo.example/signed'
+    assert 'aadhaarNumber' not in photos[0] and 'bankName' not in photos[0]
+    assert get(PATH, {**query, 'photos': 'true', 'projectId': other})['statusCode'] == 403
+    assert signed == [(org, wid)]

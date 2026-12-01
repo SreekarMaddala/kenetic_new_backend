@@ -772,6 +772,10 @@
   "labour-attendance": {
     "additionalProperties": false,
     "properties": {
+      "aadhaarNumber": {
+        "maxLength": 4000,
+        "type": "string"
+      },
       "accNo": {
         "maxLength": 4000,
         "type": "string"
@@ -786,6 +790,10 @@
         "type": "number"
       },
       "bankName": {
+        "maxLength": 4000,
+        "type": "string"
+      },
+      "contentType": {
         "maxLength": 4000,
         "type": "string"
       },
@@ -857,6 +865,7 @@
           "gang_advance_record",
           "gang_create",
           "register_allocate",
+          "photo_upload",
           "worker_update",
           "worker_status",
           "worker_membership",
@@ -877,6 +886,10 @@
         ],
         "type": "string"
       },
+      "photoKey": {
+        "maxLength": 4000,
+        "type": "string"
+      },
       "projectId": {
         "entity": "project",
         "pattern": "^pro_[0-9a-f]{32}$",
@@ -890,6 +903,11 @@
       "requestId": {
         "pattern": "[A-Za-z0-9_-]{8,80}",
         "type": "string"
+      },
+      "size": {
+        "maximum": 1000000000000,
+        "minimum": 0,
+        "type": "number"
       },
       "status": {
         "enum": [
@@ -1457,6 +1475,10 @@
         "maxLength": 4000,
         "type": "string"
       },
+      "expectedSettlementRevision": {
+        "minimum": 0,
+        "type": "integer"
+      },
       "expectedVersion": {
         "minimum": 0,
         "type": "integer"
@@ -1479,6 +1501,11 @@
         "entity": "organization",
         "pattern": "^org_[0-9a-f]{32}$",
         "type": "string"
+      },
+      "paymentAmount": {
+        "maximum": 1000000000000,
+        "minimum": 0,
+        "type": "number"
       },
       "pf": {
         "maximum": 1000000000000,

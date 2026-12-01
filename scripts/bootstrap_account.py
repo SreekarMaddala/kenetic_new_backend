@@ -8,9 +8,9 @@ import json
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from common import model
-from common.resource_names import PROJECT_NAME, ENVIRONMENTS, table_names
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
+from kinetic.shared import model
+from kinetic.shared.resource_names import PROJECT_NAME, ENVIRONMENTS, table_names
 from datetime import datetime, timezone
 
 import boto3

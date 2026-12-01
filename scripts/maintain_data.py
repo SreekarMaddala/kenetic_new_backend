@@ -4,12 +4,14 @@ import json
 import os
 from pathlib import Path
 import sys
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 import boto3
-from common import model, reconciliation, payroll_records
-from common.authz import Identity
-from common.dynamo import get_table
-from common.resource_names import PROJECT_NAME, ENVIRONMENTS, table_names
+from kinetic.shared import model
+from kinetic.accounting import reconciliation
+from kinetic.domains.payroll import records as payroll_records
+from kinetic.shared.auth import Identity
+from kinetic.shared.database import get_table
+from kinetic.shared.resource_names import PROJECT_NAME, ENVIRONMENTS, table_names
 
 
 def main():
@@ -46,7 +48,7 @@ def main():
             parser.error('The audit actor must be an active administrator in this organization')
     identity = Identity(args.actor_id or 'preview', args.org_id, frozenset({'operations_admin'}))
     if args.operation == 'cleanup-headcount-gangs':
-        from common.retired_headcount_cleanup import cleanup
+        from kinetic.domains.workforce.cleanup import cleanup
         result = cleanup(identity, args.org_id, args.apply, args.gang_id, args.preserve_paid_payroll)
     elif args.operation == 'reconcile-spending':
         result = reconciliation.reconcile(identity, args.org_id, args.project_id, args.apply)

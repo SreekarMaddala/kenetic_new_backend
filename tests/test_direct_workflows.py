@@ -3,8 +3,8 @@ from pathlib import Path
 
 import yaml
 
-from common.dynamo import get_table
-from handlers import consolidated as api
+from kinetic.shared.database import get_table
+import lambda_api as api
 from test_model import app_database, data
 
 
@@ -74,4 +74,4 @@ def test_template_wires_only_direct_request_handlers():
             routes[route] = function['Handler']
     for route in (('/projects/{projectId}/payroll', 'GET'),
                   ('/projects/{projectId}/payroll', 'POST'), ('/reports/executive', 'GET')):
-        assert routes[route] == 'handlers.consolidated.governance_handler'
+        assert routes[route] == 'kinetic.domains.governance.handler.handler'

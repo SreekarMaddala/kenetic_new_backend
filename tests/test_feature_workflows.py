@@ -1,8 +1,8 @@
 from test_security_workflows import ADMIN_A, ADMIN_B, CEMENT_ID, ORG_A, ORG_B, PROJECT_A, PROJECT_B, SITE_A, VENDOR_ID
 from test_security_workflows import database, event, data, put
-from handlers import consolidated as api
-from common.authz import SUPERVISOR
-from common.dynamo import get_table
+import lambda_api as api
+from kinetic.shared.auth import SUPERVISOR
+from kinetic.shared.database import get_table
 import pytest
 
 @pytest.fixture(autouse=True)
@@ -14,6 +14,9 @@ SITE = {"sub": SITE_A, "role": SUPERVISOR}
 
 
 def call(handler, path, method="GET", body=None, **kwargs):
+    if handler == api.workforce_handler and method == 'POST' and path == '/supervisor/labour/attendance':
+        from worker_identity_fixture import registration
+        body = registration(body, kwargs.get('org', ORG_A))
     return handler(event(path, method, body, **kwargs), None)
 
 

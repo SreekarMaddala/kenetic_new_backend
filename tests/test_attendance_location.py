@@ -1,7 +1,7 @@
 from test_security_workflows import ORG_B, PROJECT_A, SITE_A, SITE_B
 import pytest
 from test_security_workflows import database, event, data
-from handlers import consolidated as api
+import lambda_api as api
 
 SITE = {"sub": SITE_A, "role": "supervisor"}
 LOCATION = {"latitude": 12.9716, "longitude": 77.5946, "accuracy": 18.5}

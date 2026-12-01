@@ -1,12 +1,12 @@
 from test_security_workflows import CEMENT_ID, ORG_A, PROJECT_A, PROJECT_B, SITE_A, UNASSIGNED, VENDOR_ID
-from common import payroll
+from kinetic.domains.payroll import service as payroll
 import pytest
 from decimal import Decimal
 from test_security_workflows import database, data, put
 from test_feature_workflows import call, SITE, vendor
 from test_daily_wages import worker, confirm, report, PATH
-from common.dynamo import get_table
-from handlers import consolidated as api
+from kinetic.shared.database import get_table
+import lambda_api as api
 
 
 def audit_events():
@@ -87,7 +87,7 @@ def test_financial_partial_updates_reject_zero_and_invalid_dates(database):
 
 
 def test_audit_failure_rolls_back_the_financial_write(database, monkeypatch):
-    from common import audit
+    from kinetic.accounting import audit as audit
     original = audit.operation
     def invalid(*args, **kwargs):
         entry = original(*args, **kwargs)
@@ -126,7 +126,7 @@ def test_stale_supervisor_assignment_cannot_remove_a_newer_assignment(database):
 
 
 def test_salary_change_during_generation_rejects_the_inconsistent_snapshot(database, monkeypatch):
-    from common import workflows
+
     salary = {"employeeId": SITE_A, "basic": 1000}
     data(call(api.governance_handler, f"/projects/{PROJECT_A}/payroll/staff", "POST", salary))
     original = payroll.rows
@@ -141,5 +141,5 @@ def test_salary_change_during_generation_rejects_the_inconsistent_snapshot(datab
 
 
 def test_half_day_currency_rounding_is_saved_consistently(database):
-    from common.workflow_helpers import daily_wage
+    from kinetic.shared.values import daily_wage
     assert daily_wage(Decimal("800.01"), "Half Day") == Decimal("400.01")

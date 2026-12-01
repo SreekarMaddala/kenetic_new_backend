@@ -1,8 +1,10 @@
 """Subcontractor payments and group wages share the posted spending ledger."""
-from common import model, storage, reconciliation
-from common.authz import Identity
-from common.dynamo import get_table
-from handlers import consolidated as api
+from kinetic.shared import model
+from kinetic.accounting import transactions as storage
+from kinetic.accounting import reconciliation
+from kinetic.shared.auth import Identity
+from kinetic.shared.database import get_table
+import lambda_api as api
 from test_model import app_database, data, record_attendance
 
 PATH = '/supervisor/labour/attendance'

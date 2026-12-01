@@ -1,6 +1,6 @@
 import pytest
 
-from common.authz import (
+from kinetic.shared.auth import (
     AuthorizationError,
     OPERATIONS_ADMIN,
     SUPERVISOR,

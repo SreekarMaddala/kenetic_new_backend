@@ -1,9 +1,9 @@
 from test_security_workflows import PROJECT_A, SITE_A
-from common import workflow_helpers
+from kinetic.shared import values as workflow_helpers
 import pytest
 from test_security_workflows import database, event, data, put
-from handlers import consolidated as api
-from common import workflows
+import lambda_api as api
+
 
 PATH = "/supervisor/logistics/trips"
 SITE = {"sub": SITE_A, "role": "supervisor"}

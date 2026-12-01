@@ -3,7 +3,7 @@ from test_security_workflows import (
     database, event, data, put,
 )
 from test_subcontractors import call
-from handlers import consolidated as api
+import lambda_api as api
 
 
 def payment(project, contractor, amount, request_id, category=None, approve=True):

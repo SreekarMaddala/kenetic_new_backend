@@ -6,9 +6,9 @@ import importlib.util
 import boto3
 import pytest
 from moto import mock_aws
-from common import model, workflows
-from common.dynamo import get_table
-from handlers import consolidated as api
+from kinetic.shared import model
+from kinetic.shared.database import get_table
+import lambda_api as api
 
 
 def table_definitions():
@@ -16,7 +16,7 @@ def table_definitions():
     spec = importlib.util.spec_from_file_location('domain_setup', root / 'aws-setup/create_tables.py')
     setup = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(setup)
-    from common.resource_names import table_names
+    from kinetic.shared.resource_names import table_names
     mapping = {name: env for env, name in table_names().items()}
     return [(definition, mapping[definition['TableName']]) for definition in setup.definitions()]
 
@@ -37,6 +37,9 @@ def app_database(monkeypatch):
         emp = model.employee_id(sub)
         get_table('USERS_TABLE').put_item(Item={'PK': f'ORG#{org}', 'SK': f'USER#{emp}', 'orgId': org, 'employeeId': emp, 'cognitoSub': sub, 'role': 'operations_admin', 'status': 'Active', 'name': 'Admin'})
         def call(handler, path, method='GET', body=None, query=None):
+            if handler == api.workforce_handler and method == 'POST' and path == '/supervisor/labour/attendance':
+                from worker_identity_fixture import registration
+                body = registration(body, org)
             event = {'rawPath': path, 'body': json.dumps(body or {}), 'queryStringParameters': query,
                      'requestContext': {'http': {'method': method}, 'authorizer': {'jwt': {'claims': {'sub': sub, 'custom:org_id': org, 'cognito:groups': ['operations_admin']}}}}}
             return handler(event, None)
@@ -174,7 +177,7 @@ def test_account_creation_uses_employee_id_and_keeps_cognito_subject(app_databas
     cognito = MagicMock()
     cognito.admin_create_user.return_value = {'User': {'Username': 'site@example.com', 'Attributes': [{'Name': 'sub', 'Value': '22222222-2222-4222-8222-222222222222'}]}}
     monkeypatch.setenv('COGNITO_USER_POOL_ID', 'us-east-1_test')
-    monkeypatch.setattr('common.accounts.boto3.client', lambda service: cognito)
+    monkeypatch.setattr('kinetic.domains.platform_admin.accounts.boto3.client', lambda service: cognito)
     account = data(call(api.platform_admin_handler, '/employees', 'POST', {'name': 'Supervisor', 'email': 'site@example.com', 'role': 'supervisor'}))
     assert account['employeeId'].startswith('emp_')
     profile = get_table('USERS_TABLE').get_item(Key={'PK': f'ORG#{org}', 'SK': f"USER#{account['employeeId']}"})['Item']

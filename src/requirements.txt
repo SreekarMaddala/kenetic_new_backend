@@ -1,0 +1,1 @@
+# No third-party packages beyond the AWS SDK supplied by the Python Lambda runtime.

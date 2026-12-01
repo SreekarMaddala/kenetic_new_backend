@@ -2,7 +2,7 @@ from test_security_workflows import ADMIN_B, CEMENT_ID, ORG_A, ORG_B, PROJECT_A
 import pytest
 
 from test_security_workflows import database, event, data, put
-from handlers import consolidated as api
+import lambda_api as api
 
 
 def call(handler, path, method="GET", body=None, **kwargs):
@@ -109,6 +109,27 @@ def test_multiple_vendor_materials_are_available_for_payments(database):
     assert payment(vendor, sand, requestId="vendor-payment-002")["materialId"] == sand["itemId"]
     edited = data(call(api.supply_chain_handler, "/vendors/" + vendor["vendorId"], "PUT", {"materialIds": [sand["itemId"]]}))
     assert edited["materialsSupplied"] == "Sand (Tons)"
+
+
+def test_vendor_categories_and_material_names_are_derived_from_warehouse_links(database):
+    rods = material('Rods', 'kg', category='Structural steel')
+    cement = material('Cement', 'Bags', category='Concrete')
+    vendor = data(call(api.supply_chain_handler, '/vendors', 'POST', {
+        'name': 'Mixed supplier', 'type': 'Invented category', 'materialsSupplied': 'Unregistered material',
+        'materialIds': [rods['itemId'], cement['itemId']]}))
+    assert vendor['materialCategories'] == ['Concrete', 'Structural steel']
+    assert vendor['type'] == 'Concrete, Structural steel'
+    assert vendor['materialsSupplied'] == 'Rods (kg), Cement (Bags)'
+    assert vendor['materialIds'] == [rods['itemId'], cement['itemId']]
+    edited = data(call(api.supply_chain_handler, '/vendors/' + vendor['vendorId'], 'PATCH', {'type': 'Not from warehouse'}))
+    assert edited['type'] == 'Concrete, Structural steel'
+    assert payment(vendor, rods)['materialId'] == rods['itemId']
+
+
+def test_inactive_catalog_materials_cannot_be_assigned_to_vendors(database):
+    item = material('Retired material', 'kg', category='Steel')
+    data(call(api.supply_chain_handler, '/inventory/' + item['itemId'], 'PATCH', {'status': 'Inactive'}))
+    assert call(api.supply_chain_handler, '/vendors', 'POST', {'name': 'Supplier', 'materialIds': [item['itemId']]})['statusCode'] == 400
 
 
 @pytest.mark.parametrize("scoped", [False, True])

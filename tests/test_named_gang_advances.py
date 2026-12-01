@@ -1,8 +1,11 @@
 """A leader receives the advance; recovery belongs to the complete gang."""
-from common import gang_advances, model, storage, reconciliation
-from common.authz import Identity
-from common.dynamo import get_table
-from handlers import consolidated as api
+from kinetic.domains.workforce import gang_advances
+from kinetic.shared import model
+from kinetic.accounting import transactions as storage
+from kinetic.accounting import reconciliation
+from kinetic.shared.auth import Identity
+from kinetic.shared.database import get_table
+import lambda_api as api
 from test_model import app_database, data, record_attendance
 
 PATH = '/supervisor/labour/attendance'

@@ -4,8 +4,8 @@ from pathlib import Path
 import pytest
 import yaml
 
-from common.response import success_response, error_response
-from handlers import consolidated as api
+from kinetic.shared.responses import success_response, error_response
+import lambda_api as api
 
 
 ROOT = Path(__file__).resolve().parents[1]

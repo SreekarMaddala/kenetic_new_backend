@@ -1,7 +1,7 @@
 """Advances follow people; payroll allocates recovery without a project at payment time."""
-from common import reconciliation
-from common.authz import Identity
-from handlers import consolidated as api
+from kinetic.accounting import reconciliation
+from kinetic.shared.auth import Identity
+import lambda_api as api
 from test_model import app_database, data
 from test_named_gang_advances import PATH, setup, attend, advance, balance, payroll, settle
 

@@ -6,9 +6,13 @@ from unittest.mock import Mock
 
 import pytest
 
-from common import model, payroll, reporting, workflow_helpers, payroll_records
-from common.dynamo import get_table
-from handlers import consolidated as api
+from kinetic.shared import model
+from kinetic.domains.payroll import service as payroll
+from kinetic.domains.governance import reporting
+from kinetic.shared import values as workflow_helpers
+from kinetic.domains.payroll import records as payroll_records
+from kinetic.shared.database import get_table
+import lambda_api as api
 from test_model import app_database, data
 
 
@@ -84,8 +88,9 @@ def test_executive_report_100_projects_10000_transactions_uses_complete_summarie
         for day in range(1, 21):
             summary_writer.put_item(Item={'PK': 'ORG#' + org + '#EXPENSES', 'SK': f'DAY#2026-10-{day:02}', 'amount': 5000})
 
-    original_get_table = api.get_table
-    monkeypatch.setattr(api, 'get_table', lambda env: projects if env == 'PROJECTS_TABLE' else original_get_table(env))
+    from kinetic.domains.governance import service as governance_service
+    original_get_table = governance_service.get_table
+    monkeypatch.setattr(governance_service, 'get_table', lambda env: projects if env == 'PROJECTS_TABLE' else original_get_table(env))
     monkeypatch.setattr(reporting, 'get_table', lambda env: summaries if env == 'REPORTING_TABLE' else pytest.fail('Report read raw financial records'))
     original_project_query = projects.query
     project_query = Mock(side_effect=lambda **kwargs: original_project_query(**dict(kwargs, Limit=17)))

@@ -1,6 +1,6 @@
 from test_security_workflows import ADMIN_B, ORG_B, PROJECT_A, SITE_A
 from test_security_workflows import database, event, data
-from handlers import consolidated as api
+import lambda_api as api
 
 
 def call(path, method="GET", body=None, **kwargs):

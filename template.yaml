@@ -2,6 +2,14 @@ AWSTemplateFormatVersion: '2010-09-09'
 Transform: AWS::Serverless-2016-10-31
 Description: Kinetic ERP - 11 request handlers using 16 domain tables
 Parameters:
+  WorkerPhotosBucketName:
+    Type: String
+    Default: kenetic-workers-details
+    Description: Existing private S3 bucket for labourer photos
+  WorkerPhotosRegion:
+    Type: String
+    Default: ap-south-2
+    Description: Region of the existing worker photo bucket
   CognitoUserPoolId:
     Type: String
   CognitoClientId:
@@ -23,13 +31,16 @@ Parameters:
     - prod
 Globals:
   Function:
-    CodeUri: ./
+    CodeUri: src/
     Runtime: python3.13
-    Handler: handlers.consolidated.placeholder
     Timeout: 20
     MemorySize: 256
     Environment:
       Variables:
+        WORKER_PHOTOS_BUCKET:
+          Ref: WorkerPhotosBucketName
+        WORKER_PHOTOS_REGION:
+          Ref: WorkerPhotosRegion
         ORGANIZATIONS_TABLE:
           Fn::Sub: ${ProjectName}-organizations-${Environment}
         USERS_TABLE:
@@ -141,7 +152,7 @@ Resources:
   AuthFunction:
     Type: AWS::Serverless::Function
     Properties:
-      Handler: handlers.consolidated.auth_handler
+      Handler: kinetic.domains.auth.handler.handler
       Policies:
       - DynamoDBReadPolicy:
           TableName:
@@ -167,7 +178,7 @@ Resources:
   PlatformAdminFunction:
     Type: AWS::Serverless::Function
     Properties:
-      Handler: handlers.consolidated.platform_admin_handler
+      Handler: kinetic.domains.platform_admin.handler.handler
       Policies:
       - Statement:
         - Effect: Allow
@@ -387,7 +398,7 @@ Resources:
   ProjectsFunction:
     Type: AWS::Serverless::Function
     Properties:
-      Handler: handlers.consolidated.projects_handler
+      Handler: kinetic.domains.projects.handler.handler
       Policies:
       - DynamoDBReadPolicy:
           TableName:
@@ -507,7 +518,7 @@ Resources:
   ProjectCommercialFunction:
     Type: AWS::Serverless::Function
     Properties:
-      Handler: handlers.consolidated.project_commercial_handler
+      Handler: kinetic.domains.project_commercial.handler.handler
       Policies:
       - Statement:
         - Effect: Allow
@@ -833,8 +844,15 @@ Resources:
   WorkforceFunction:
     Type: AWS::Serverless::Function
     Properties:
-      Handler: handlers.consolidated.workforce_handler
+      Handler: kinetic.domains.workforce.handler.handler
       Policies:
+      - Statement:
+        - Effect: Allow
+          Action:
+          - s3:PutObject
+          - s3:GetObject
+          Resource:
+            Fn::Sub: arn:${AWS::Partition}:s3:::${WorkerPhotosBucketName}/*
       - Statement:
         - Effect: Allow
           Action: dynamodb:PutItem
@@ -967,7 +985,7 @@ Resources:
   FieldOperationsFunction:
     Type: AWS::Serverless::Function
     Properties:
-      Handler: handlers.consolidated.field_operations_handler
+      Handler: kinetic.domains.field_operations.handler.handler
       Policies:
       - Statement:
         - Effect: Allow
@@ -1047,7 +1065,7 @@ Resources:
   SiteControlFunction:
     Type: AWS::Serverless::Function
     Properties:
-      Handler: handlers.consolidated.site_control_handler
+      Handler: kinetic.domains.site_control.handler.handler
       Policies:
       - Statement:
         - Effect: Allow
@@ -1288,7 +1306,7 @@ Resources:
   DocumentControlFunction:
     Type: AWS::Serverless::Function
     Properties:
-      Handler: handlers.consolidated.document_control_handler
+      Handler: kinetic.domains.document_control.handler.handler
       Policies:
       - Statement:
         - Effect: Allow
@@ -1466,7 +1484,7 @@ Resources:
   SupplyChainFunction:
     Type: AWS::Serverless::Function
     Properties:
-      Handler: handlers.consolidated.supply_chain_handler
+      Handler: kinetic.domains.supply_chain.handler.handler
       Policies:
       - Statement:
         - Effect: Allow
@@ -1683,7 +1701,7 @@ Resources:
   FinanceFunction:
     Type: AWS::Serverless::Function
     Properties:
-      Handler: handlers.consolidated.finance_handler
+      Handler: kinetic.domains.finance.handler.handler
       Policies:
       - Statement:
         - Effect: Allow
@@ -2081,7 +2099,7 @@ Resources:
   GovernanceFunction:
     Type: AWS::Serverless::Function
     Properties:
-      Handler: handlers.consolidated.governance_handler
+      Handler: kinetic.domains.governance.handler.handler
       Policies:
       - Statement:
         - Effect: Allow

@@ -1,11 +1,13 @@
 """Retired headcount APIs stay removed; cleanup preserves named-worker data."""
 import pytest
 
-from common import audit, model, payroll_records
-from common.authz import AuthorizationError, Identity
-from common.dynamo import get_table
-from common.retired_headcount_cleanup import cleanup
-from handlers import consolidated as api
+from kinetic.accounting import audit
+from kinetic.shared import model
+from kinetic.domains.payroll import records as payroll_records
+from kinetic.shared.auth import AuthorizationError, Identity
+from kinetic.shared.database import get_table
+from kinetic.domains.workforce.cleanup import cleanup
+import lambda_api as api
 from test_feature_workflows import call
 from test_security_workflows import ADMIN_A, ORG_A, ORG_B, PROJECT_A, database, data
 
@@ -122,7 +124,7 @@ def test_paid_payroll_is_retained_when_removing_operational_data(database):
 
 
 def test_existing_payroll_account_bookkeeping_still_releases_reserved_advances(database):
-    from common.legacy_gang_payroll import payroll_account_operations
+    from kinetic.domains.workforce.legacy_gang_payroll import payroll_account_operations
     gang = retired()
     key = {'PK': f'ORG#{ORG_A}', 'SK': f'GANG-ACCOUNT#{gang["gangId"]}'}
     seed('WORKFORCE_TABLE', {**key, 'orgId': ORG_A, 'gangId': gang['gangId'],

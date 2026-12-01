@@ -1,8 +1,8 @@
 import pytest
 
-from common import model
-from common.dynamo import get_table
-from handlers import consolidated as api
+from kinetic.shared import model
+from kinetic.shared.database import get_table
+import lambda_api as api
 from test_feature_workflows import SITE, call
 from test_security_workflows import ADMIN_B, ORG_A, ORG_B, PROJECT_A, database, data
 

@@ -1,7 +1,7 @@
 """Lifecycle, membership and historical wage behavior through the public API."""
-from common import model
-from common.dynamo import get_table
-from handlers import consolidated as api
+from kinetic.shared import model
+from kinetic.shared.database import get_table
+import lambda_api as api
 from test_feature_workflows import SITE, call
 from test_security_workflows import ADMIN_B, ORG_A, ORG_B, PROJECT_A, database, data
 
@@ -160,7 +160,7 @@ def test_new_rates_and_membership_do_not_rewrite_saved_wages(database):
     # Inactive workers remain available in historical payroll and profile reads.
     profile = data(call(api.workforce_handler, PATH + '/' + member['workerId'], query={'projectId': PROJECT_A, 'month': '2026-10'}))
     assert profile['summary']['grossWages'] == 400
-    from common.workforce import labour_list
+    from kinetic.domains.workforce.workers import labour_list
     assert labour_list(get_table('WORKFORCE_TABLE'), key['PK'], '2026-10-01')[0]['grossWages'] == 400
 
 

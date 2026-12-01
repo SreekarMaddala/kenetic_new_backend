@@ -2,11 +2,11 @@ from test_security_workflows import (
     ORG_A, ORG_B, PROJECT_A, PROJECT_B, SITE_A, ADMIN_B,
     database, event, data,
 )
-from common.authz import SUPERVISOR
-from handlers import consolidated as api
-from common import reconciliation
-from common.authz import active_identity
-from common.dynamo import get_table
+from kinetic.shared.auth import SUPERVISOR
+import lambda_api as api
+from kinetic.accounting import reconciliation
+from kinetic.shared.auth import active_identity
+from kinetic.shared.database import get_table
 import pytest
 import json
 

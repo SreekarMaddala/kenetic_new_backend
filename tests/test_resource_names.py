@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from common.resource_names import TABLE_FUNCTIONALITY, resource_name, table_names
+from kinetic.shared.resource_names import TABLE_FUNCTIONALITY, resource_name, table_names
 
 ROOT = Path(__file__).resolve().parents[2]
 

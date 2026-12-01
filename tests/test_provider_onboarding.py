@@ -62,7 +62,7 @@ def test_failed_onboarding_reuses_saved_organization_and_exact_identity(onboardi
     for invocation in provision.call_args_list:
         args = invocation.args[0]
         assert args.org_id == original
-        assert args.name == 'Sreekar' and args.email == 'stromsree@gmail.com'
+        assert args.name == 'Sreekar Maddala' and args.email == 'stromsree@gmail.com'
         assert args.role == 'super_admin' and args.send_invitation
         assert args.users_table == 'kinetic-erp-users-dev'
         assert invocation.kwargs['session'] is not None

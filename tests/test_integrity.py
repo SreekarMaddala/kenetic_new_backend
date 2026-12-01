@@ -1,4 +1,4 @@
-from common import workflow_helpers
+from kinetic.shared import values as workflow_helpers
 import json
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -6,10 +6,15 @@ from decimal import Decimal
 from unittest.mock import patch
 import pytest
 from test_model import app_database, data, record_attendance
-from common import audit, model, payroll_records, reconciliation, relationships, storage, workflows
-from common.authz import Identity
-from common.dynamo import get_table
-from handlers import consolidated as api
+from kinetic.accounting import audit
+from kinetic.shared import model
+from kinetic.domains.payroll import records as payroll_records
+from kinetic.accounting import reconciliation
+from kinetic.accounting import relationships
+from kinetic.accounting import transactions as storage
+from kinetic.shared.auth import Identity
+from kinetic.shared.database import get_table
+import lambda_api as api
 
 
 def project(call):

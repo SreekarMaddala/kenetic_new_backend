@@ -3,8 +3,9 @@ import argparse
 import json
 from pathlib import Path
 import sys
-sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from common import contracts, model
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
+from kinetic import contracts
+from kinetic.shared import model
 
 
 def ts_type(spec):

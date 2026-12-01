@@ -1,4 +1,4 @@
-from common import model
+from kinetic.shared import model
 # Canonical employee IDs are distinct from the signed login subjects.
 ORG_A = model.new_id('organization', 'ORG-A')
 ORG_B = model.new_id('organization', 'ORG-B')
@@ -26,9 +26,9 @@ import boto3
 import pytest
 from moto import mock_aws
 
-from common.authz import OPERATIONS_ADMIN, SUPER_ADMIN, SUPERVISOR
-from common.dynamo import get_table
-from handlers import consolidated as api
+from kinetic.shared.auth import OPERATIONS_ADMIN, SUPER_ADMIN, SUPERVISOR
+from kinetic.shared.database import get_table
+import lambda_api as api
 
 
 @pytest.fixture(autouse=True)
@@ -140,7 +140,7 @@ def cognito(monkeypatch):
     client = MagicMock()
     client.admin_create_user.return_value = {"User": {"Username": "new-user", "Attributes": [{"Name": "sub", "Value": "new-sub"}]}}
     original_client = boto3.client
-    monkeypatch.setattr("common.accounts.boto3.client", lambda service, **kw: client if service == "cognito-idp" else original_client(service, **kw))
+    monkeypatch.setattr("kinetic.domains.platform_admin.accounts.boto3.client", lambda service, **kw: client if service == "cognito-idp" else original_client(service, **kw))
     return client
 
 

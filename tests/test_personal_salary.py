@@ -1,9 +1,10 @@
 from test_security_workflows import ORG_A, PROJECT_A, PROJECT_B, SITE_A, UNASSIGNED
 from test_security_workflows import database, event, data, put
-from handlers import consolidated as api
-from common.authz import SUPERVISOR
-from common import model, payroll_records
-from common.dynamo import get_table
+import lambda_api as api
+from kinetic.shared.auth import SUPERVISOR
+from kinetic.shared import model
+from kinetic.domains.payroll import records as payroll_records
+from kinetic.shared.database import get_table
 
 
 def test_personal_salary_is_private_and_read_only(database):

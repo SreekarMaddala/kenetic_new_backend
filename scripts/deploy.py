@@ -1,5 +1,6 @@
 """Build and deploy the prepared template, rejecting per-method permissions."""
 import argparse
+import ast
 from pathlib import Path
 import shutil
 import subprocess
@@ -15,8 +16,30 @@ def validate_build(path):
     resources = template['Resources']
     for name, resource in resources.items():
         if resource['Type'] == 'AWS::Serverless::Function':
-            if any(event.get('Type') == 'HttpApi' for event in resource.get('Properties', {}).get('Events', {}).values()):
+            properties = resource.get('Properties', {})
+            if any(event.get('Type') == 'HttpApi' for event in properties.get('Events', {}).values()):
                 raise ValueError(f'{name} still generates per-method permissions; refusing deployment')
+            code = (path.parent / properties['CodeUri']).resolve()
+            if not code.is_relative_to(path.parent.resolve()):
+                raise ValueError(f'{name} artifact is outside the build directory')
+            module, entry = properties['Handler'].rsplit('.', 1)
+            source = code.joinpath(*module.split('.')).with_suffix('.py')
+            if not source.is_file():
+                raise ValueError(f'{name} is missing its Lambda handler')
+            definitions = ast.parse(source.read_text(encoding='utf-8'))
+            if not any(isinstance(node, ast.FunctionDef) and node.name == entry for node in definitions.body):
+                raise ValueError(f'{name} is missing its Lambda entry point')
+            forbidden = {'.git', 'tests', 'scripts', 'docs', '.pytest_cache', '__pycache__'}
+            if any(part in forbidden for item in code.rglob('*') for part in item.relative_to(code).parts):
+                raise ValueError(f'{name} contains non-runtime artifacts')
+            # A fresh isolated process prevents source-tree imports from hiding
+            # missing files in a built Lambda package.
+            subprocess.run([
+                sys.executable, '-I', '-B', '-c',
+                'import importlib,sys; sys.path.insert(0,sys.argv[1]); '
+                'assert callable(getattr(importlib.import_module(sys.argv[2]),sys.argv[3]))',
+                str(code), module, entry,
+            ], check=True, capture_output=True, text=True)
     permissions = sum(resource['Type'] == 'AWS::Lambda::Permission' for resource in resources.values())
     paths = resources['KineticHttpApi']['Properties']['DefinitionBody']['paths']
     if permissions != len(paths):
@@ -25,23 +48,18 @@ def validate_build(path):
 
 
 def prune_artifacts(build_dir):
-    junk_names = {
-        'docs', 'tests', 'scripts', '.samignore', 'cognito-template.yaml',
-        'conftest.py', 'env.json.example', 'README.md', 'requirements-dev.txt',
-        'samconfig.toml', 'template.yaml', '.pytest_cache', '__pycache__'
-    }
+    build_dir = build_dir.resolve()
+    expected = (ROOT / '.aws-sam').resolve()
+    if not build_dir.is_relative_to(expected):
+        raise ValueError('Artifact cleanup must remain inside backend/.aws-sam')
     pruned = 0
     for func_dir in build_dir.iterdir():
-        if func_dir.is_dir() and (func_dir / 'handlers').exists():
-            for item in list(func_dir.iterdir()):
-                if item.name in junk_names or item.suffix in {'.pyc', '.pyo'}:
-                    if item.is_dir():
-                        shutil.rmtree(item, ignore_errors=True)
-                    else:
-                        item.unlink(missing_ok=True)
-                    pruned += 1
+        if func_dir.is_dir() and (func_dir / 'kinetic').exists():
             for cache in func_dir.rglob('__pycache__'):
-                shutil.rmtree(cache, ignore_errors=True)
+                if not cache.resolve().is_relative_to(build_dir):
+                    raise ValueError('Cache path escapes the build directory')
+                shutil.rmtree(cache)
+                pruned += 1
     if pruned:
         print(f'Pruned {pruned} non-runtime files/folders from Lambda packages.', flush=True)
 
@@ -54,6 +72,8 @@ def main():
     sam = shutil.which('sam')
     if not sam:
         raise SystemExit('AWS SAM CLI is required')
+    subprocess.run([sys.executable, str(ROOT / 'scripts/check_architecture.py')], cwd=ROOT, check=True)
+    subprocess.run([sys.executable, str(ROOT / 'scripts/export_contracts.py'), '--check'], cwd=ROOT, check=True)
     subprocess.run([sys.executable, str(ROOT / 'scripts/prepare_deploy.py')], cwd=ROOT, check=True)
     subprocess.run([sam, 'build', '--template-file', str(ROOT / '.aws-sam/prepared-template.yaml')], cwd=ROOT, check=True)
     build_dir = ROOT / '.aws-sam/build'

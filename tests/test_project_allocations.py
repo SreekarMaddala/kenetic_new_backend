@@ -1,7 +1,7 @@
 import pytest
-from common import model
-from common.dynamo import get_table
-from handlers import consolidated as api
+from kinetic.shared import model
+from kinetic.shared.database import get_table
+import lambda_api as api
 from test_model import app_database, data
 
 

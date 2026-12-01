@@ -1,8 +1,8 @@
 from test_security_workflows import ADMIN_A, ADMIN_B, SUPER_USER, ORG_A, ORG_B, PROJECT_A
 from test_security_workflows import database, event, data
 from test_feature_workflows import call, SITE
-from handlers import consolidated as api
-from common.dynamo import get_table
+import lambda_api as api
+from kinetic.shared.database import get_table
 import pytest
 
 PATH = "/supervisor/labour/attendance"
