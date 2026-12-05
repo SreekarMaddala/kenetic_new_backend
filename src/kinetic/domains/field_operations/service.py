@@ -5,6 +5,12 @@ from kinetic.shared.http import _response, _error
 from kinetic.shared import values as workflow_helpers
 
 from kinetic.domains.supply_chain.inventory import stock, catalog_material
+
+def before_collection(r):
+    if r.resource == 'material' and r.path == '/supervisor/materials/stock' and r.method == 'GET' and r.query.get('view') == 'flow':
+        from kinetic.domains.supply_chain.project_materials import summary
+        return _response(200, {'success': True, 'data': summary(r.org_id, r.project_id)})
+    return None
 def execute(r):
     identity = r.identity
     method = r.method
@@ -14,6 +20,11 @@ def execute(r):
     pk = r.pk
     project_id = r.project_id
     org_id = r.org_id
+    if resource == 'material' and data.get('materialOperation') and path == '/supervisor/materials/grn':
+        if not project_id:
+            raise ValueError('Choose the project before recording material movements')
+        from kinetic.domains.supply_chain.project_materials import move
+        return _response(200, {'success': True, 'data': move(identity, data, org_id, project_id)})
     if resource == 'logistics-trip' and method == 'POST' and data.get('tripType') != 'vehicle_registration' and not project_id:
         raise ValueError('Record mileage, fuel, and transport entries inside a project')
     if resource == 'material' and '/indents' in path and method == 'POST' and data.get('catalogItemId'):

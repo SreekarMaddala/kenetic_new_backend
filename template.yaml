@@ -522,6 +522,9 @@ Resources:
     Properties:
       Handler: kinetic.domains.project_commercial.handler.handler
       Policies:
+      - DynamoDBReadPolicy:
+          TableName:
+            Fn::Sub: ${ProjectName}-inventory-${Environment}
       - Statement:
         - Effect: Allow
           Action: dynamodb:PutItem
@@ -989,6 +992,14 @@ Resources:
     Properties:
       Handler: kinetic.domains.field_operations.handler.handler
       Policies:
+      - Statement:
+        - Effect: Allow
+          Action: dynamodb:ConditionCheckItem
+          Resource:
+            Fn::Sub: arn:${AWS::Partition}:dynamodb:${AWS::Region}:${AWS::AccountId}:table/${ProjectName}-vendors-contractors-${Environment}
+      - DynamoDBReadPolicy:
+          TableName:
+            Fn::Sub: ${ProjectName}-vendors-contractors-${Environment}
       - Statement:
         - Effect: Allow
           Action: dynamodb:PutItem

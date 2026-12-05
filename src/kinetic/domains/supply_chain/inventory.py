@@ -154,7 +154,7 @@ def project_material_summary(table, item, org):
     remaining = item.get('quantity', 0)
     used, returned = item.get('usedQty', 0), item.get('returnedQty', 0)
     return dict(item, materialId=item['itemId'], category=catalog.get('category', item.get('category', 'General')),
-                stock=remaining, totalStock=remaining, receivedQty=remaining + used + returned,
+                stock=remaining, totalStock=remaining + item.get('heldQty', 0), receivedQty=remaining + used + returned + item.get('heldQty', 0) + item.get('damagedQty', 0),
                 usedQty=used, returnedQty=returned)
 
 

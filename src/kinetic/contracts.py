@@ -44,6 +44,13 @@ SCHEMAS = {
     'setting': fields('companyName cin primaryEmail phone address plan timezone currency', booleans='emailNotifications pushNotifications approvalNotifications'),
 }
 SCHEMAS['project']['supervisorIds'] = {'type': 'array', 'entity': 'user', 'maxItems': 80}
+SCHEMAS['warehouse-event'].update(fields(
+    'receivedBy purpose location reference reason', 'recoveryRate',
+    ids={'itemId': 'inventory-item', 'transferId': 'warehouse-event', 'holdingId': 'warehouse-event',
+         'recoveryId': 'warehouse-event', 'contractorId': 'subcontractor'},
+    enums={'materialOperation': ['dispatch', 'receive', 'cancel_dispatch', 'issue', 'consume', 'return', 'damage',
+                                  'return_warehouse', 'approve_recovery', 'reverse_recovery'],
+           'recipientType': ['Company', 'Subcontractor'], 'recoveryMode': ['Free', 'Recoverable']}))
 SCHEMAS['payroll']['paymentAmount'] = {'type': 'number', 'minimum': 0, 'maximum': 10**12}
 SCHEMAS['payroll']['expectedSettlementRevision'] = {'type': 'integer', 'minimum': 0}
 SCHEMAS['project']['supervisorsTimeline'] = {
@@ -182,6 +189,19 @@ def validate(resource, path, method, body, existing=None):
     if (method not in {'POST', 'PUT', 'PATCH'}):
         return
     props, required = request_schema(resource, path, method)
+    if body.get('materialOperation') and resource in {'material', 'warehouse-event'}:
+        if method != 'POST' or path not in {'/warehouse/issue-vouchers', '/supervisor/materials/grn'}:
+            raise ValueError('Record project material movements using POST')
+        required = ['materialOperation', 'requestId', 'date']
+        operation = body['materialOperation']
+        if operation in {'dispatch', 'issue', 'return_warehouse'}:
+            required += ['itemId', 'qty']
+        elif operation in {'receive', 'cancel_dispatch'}:
+            required += ['transferId', 'qty', 'expectedVersion']
+        elif operation in {'consume', 'return', 'damage', 'approve_recovery'}:
+            required += ['holdingId', 'qty', 'expectedVersion']
+        elif operation == 'reverse_recovery':
+            required += ['recoveryId', 'expectedVersion']
     unknown = set(body) - set(props)
     if unknown:
         raise ValueError('Unsupported fields: ' + ', '.join(sorted(unknown)))
@@ -228,7 +248,7 @@ def validate(resource, path, method, body, existing=None):
         if operation == 'photo_upload':
             necessary = ['requestId', 'contentType', 'size']
         elif operation in {'register', 'register_allocate'}:
-            necessary = [*necessary, 'aadhaarNumber', 'photoKey', 'requestId']
+            necessary = [*necessary, 'aadhaarNumber', 'requestId']
         if necessary is None:
             raise ValueError('Invalid workforce operation')
         for key in necessary:

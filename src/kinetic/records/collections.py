@@ -45,14 +45,17 @@ def _collection_page(identity, table, resource, path, query, pk, org):
         items = [item for item in items if item.get('targetProjectId') == pk.split('#PROJECT#')[-1]]
     if resource == 'inventory-item' and query.get('catalog') != 'true':
         balances = workflow_helpers.rows(table, org=org, prefix='stock-balance#')
+        transit_balances = workflow_helpers.rows(table, org=org, prefix='material-transit#')
         for item in items:
             key = item['itemId']
             central = table.get_item(Key={'PK': pk, 'SK': 'BALANCE#' + key}, ConsistentRead=True).get('Item', {}).get('quantity', 0)
             total = table.get_item(Key={'PK': pk, 'SK': 'TOTAL#' + key}, ConsistentRead=True).get('Item', {}).get('quantity', 0)
-            item.update(centralStock=central, totalStock=total, deployedStock=total - central)
+            transit = sum(row.get('quantity', 0) for row in transit_balances if row.get('itemId') == key)
+            item.update(centralStock=central, totalStock=total, deployedStock=total - central - transit, inTransitStock=transit)
             item['projectBalances'] = [dict(projectId=b['PK'].split('#PROJECT#', 1)[1], quantity=b.get('quantity', 0),
                 usedQty=b.get('usedQty', 0), returnedQty=b.get('returnedQty', 0),
-                receivedQty=b.get('quantity', 0) + b.get('usedQty', 0) + b.get('returnedQty', 0))
+                receivedQty=b.get('quantity', 0) + b.get('usedQty', 0) + b.get('returnedQty', 0) + b.get('heldQty', 0) + b.get('damagedQty', 0),
+                **{field: b[field] for field in ('heldQty', 'companyHeldQty', 'subcontractorHeldQty', 'damagedQty') if field in b})
                 for b in balances if b.get('itemId') == key and '#PROJECT#' in b['PK']]
     return _response(200, {'success': True, 'data': [_clean(item) for item in items], 'pagination': meta})
 

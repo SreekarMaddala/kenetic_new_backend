@@ -35,8 +35,15 @@ def upload(identity, body, org):
     content_type, size = body.get('contentType'), body.get('size')
     if content_type not in PHOTO_TYPES or isinstance(size, bool) or not isinstance(size, (int, Decimal)) or not 0 < size <= MAX_PHOTO_SIZE:
         raise ValueError('Choose a JPEG, PNG or WebP photo up to 5 MB')
-    wid = model.new_id('worker', request_id)
-    if get_table('WORKFORCE_TABLE').get_item(Key={'PK': f'ORG#{org}', 'SK': f'WORKER#{wid}'}, ConsistentRead=True).get('Item'):
+    wid = body.get('workerId') or model.new_id('worker', request_id)
+    model.validate_id('worker', wid)
+    worker = get_table('WORKFORCE_TABLE').get_item(Key={'PK': f'ORG#{org}', 'SK': f'WORKER#{wid}'}, ConsistentRead=True).get('Item')
+    if body.get('workerId'):
+        if not worker or worker.get('orgId') != org:
+            raise ValueError('Choose a labourer in this organization')
+        if worker.get('status') == 'Archived':
+            raise ValueError('Restore this labourer before editing')
+    elif worker:
         raise ValueError('This worker is already onboarded. Start a new onboarding form.')
     key = f'{org}/{wid}/{uuid.uuid4().hex}.{PHOTO_TYPES[content_type]}'
     post = client().generate_presigned_post(bucket(), key,
@@ -50,6 +57,12 @@ def validate(body, org, wid):
     if not isinstance(aadhaar, str) or not re.fullmatch(r'[2-9][0-9]{11}', aadhaar):
         raise ValueError('Enter a 12-digit Aadhaar number starting with 2–9')
     key = body.get('photoKey', '')
+    if key in ('', None):
+        return {'aadhaarNumber': aadhaar, 'aadhaarLast4': aadhaar[-4:]}
+    return {'aadhaarNumber': aadhaar, 'aadhaarLast4': aadhaar[-4:], 'photoKey': validate_photo(key, org, wid)}
+
+
+def validate_photo(key, org, wid):
     if not isinstance(key, str) or not re.fullmatch(re.escape(f'{org}/{wid}/') + r'[0-9a-f]{32}\.(jpg|png|webp)', key):
         raise ValueError('Upload this labourer\'s photo before onboarding')
     try:
@@ -70,7 +83,7 @@ def validate(body, org, wid):
                'image/webp': header.startswith(b'RIFF') and header[8:12] == b'WEBP'}
     if not matches[metadata['ContentType']]:
         raise ValueError('The uploaded file must be a JPEG, PNG or WebP photo')
-    return {'aadhaarNumber': aadhaar, 'aadhaarLast4': aadhaar[-4:], 'photoKey': key}
+    return key
 
 
 def photo_url(org, worker):

@@ -104,6 +104,15 @@ def reconcile_stock(identity, org, apply=False):
         expected = {}
         events = rows(table, pk, 'WAREHOUSE-')
         for event in events:
+            if event.get('recordKind') == 'project-flow':
+                for delta in event['stockDeltas']:
+                    partition, sk = delta['PK'], delta['SK']
+                    row = expected.setdefault((partition, sk), {'PK': partition, 'SK': sk, 'orgId': org,
+                        'itemId': event['itemId'], 'name': event['item'], 'unit': event['unit'],
+                        'category': event.get('category', 'General'), 'quantity': Decimal(0)})
+                    for field, amount in delta['changes'].items():
+                        row[field] = row.get(field, Decimal(0)) + amount
+                continue
             identifier = event['itemId']
             destination = pk + '#PROJECT#' + event['targetProjectId'] if event.get('targetProjectId') else pk
             movement = event.get('movementType', 'issue' if event['recordKind'] == 'issue-vouchers' else 'receipt')
@@ -135,19 +144,20 @@ def reconcile_stock(identity, org, apply=False):
         actual = {}
         for partition in partitions:
             actual.update({(row['PK'], row['SK']): row for row in rows(table, partition, 'BALANCE#')})
+            actual.update({(row['PK'], row['SK']): row for row in rows(table, partition, 'TRANSIT#')})
             if apply:
                 table.update_item(Key=key, UpdateExpression='SET leaseUntil = :until', ConditionExpression='leaseOwner = :owner AND leaseUntil >= :now',
                                   ExpressionAttributeValues={':owner': owner, ':until': int(time.time()) + 600, ':now': int(time.time())})
         actual.update({(row['PK'], row['SK']): row for row in rows(table, pk, 'TOTAL#')})
         if table.get_item(Key=key, ConsistentRead=True).get('Item', {}).get('revision', 0) != revision:
             raise ValueError('Stock changed during reconciliation; retry')
-        if any(row['quantity'] < 0 for row in expected.values()):
+        if any(any(row.get(field, 0) < 0 for field in ('quantity', 'usedQty', 'returnedQty', 'heldQty', 'companyHeldQty', 'subcontractorHeldQty', 'damagedQty')) for row in expected.values()):
             raise ValueError('Movement records imply negative stock; review the ledger before repair')
         changes = []
         for record_key in sorted(set(expected) | set(actual)):
             before = actual.get(record_key, {}).get('quantity', 0)
-            row = expected.get(record_key) or dict(actual[record_key], quantity=Decimal(0), usedQty=Decimal(0), returnedQty=Decimal(0))
-            if before != row['quantity'] or any(actual.get(record_key, {}).get(field, 0) != row.get(field, 0) for field in ('usedQty', 'returnedQty')):
+            row = expected.get(record_key) or dict(actual[record_key], **{field: Decimal(0) for field in ('quantity', 'usedQty', 'returnedQty', 'heldQty', 'companyHeldQty', 'subcontractorHeldQty', 'damagedQty')})
+            if before != row['quantity'] or any(actual.get(record_key, {}).get(field, 0) != row.get(field, 0) for field in ('usedQty', 'returnedQty', 'heldQty', 'companyHeldQty', 'subcontractorHeldQty', 'damagedQty')):
                 changes.append({'row': row, 'before': before, 'after': row['quantity']})
         if apply:
             for start in range(0, len(changes), 75):
@@ -157,6 +167,8 @@ def reconcile_stock(identity, org, apply=False):
                     row = dict(change['row'])
                     if row['SK'].startswith('BALANCE#'):
                         row.update(entityType='stock-balance', OrgPK=pk, OrgSK=f"stock-balance##{row['PK']}#{row['itemId']}")
+                    elif row['SK'].startswith('TRANSIT#'):
+                        row.update(entityType='material-transit', OrgPK=pk, OrgSK=f"material-transit##{row['PK']}#{row['itemId']}")
                     operations.append({'Put': {'TableName': table.name, 'Item': row}})
                 operations.append({'Update': {'TableName': table.name, 'Key': key, 'UpdateExpression': 'SET leaseUntil = :until',
                                               'ConditionExpression': 'leaseOwner = :owner AND leaseUntil >= :now',

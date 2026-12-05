@@ -20,6 +20,9 @@ def execute(r):
         if result is not None:
             return _response(200, {'success': True, 'data': result})
     if resource == 'warehouse-event':
+        if data.get('materialOperation') and path == '/warehouse/issue-vouchers':
+            from kinetic.domains.supply_chain.project_materials import move
+            return _response(200, {'success': True, 'data': move(identity, data, org_id, project_id)})
         return _response(200, {'success': True, 'data': stock(identity, method, path, data, pk, org_id, project_id)})
 
     return None

@@ -1,5 +1,6 @@
 """History-preserving worker lifecycle and atomic gang membership changes."""
 from hashlib import sha256
+import re
 from decimal import Decimal
 
 from kinetic.accounting import audit
@@ -57,6 +58,15 @@ def manage(identity, table, body, org, pid):
         if rate.as_tuple().exponent < -2:
             raise ValueError('Daily rate must have at most two decimal places')
         after.update(name=name, rate=rate)
+        if 'photoKey' in body:
+            from kinetic.domains.workforce.identity import validate_photo
+            after['photoKey'] = validate_photo(body['photoKey'], org, before['workerId'])
+        if 'aadhaarNumber' in body:
+            aadhaar = body['aadhaarNumber']
+            if not isinstance(aadhaar, str) or not re.fullmatch(r'[2-9][0-9]{11}', aadhaar):
+                raise ValueError('Enter a 12-digit Aadhaar number starting with 2–9')
+            after.update(aadhaarNumber=aadhaar, aadhaarLast4=aadhaar[-4:])
+            after.pop('aadhaarTemporary', None)
         for field in ('type', 'bankName', 'accNo'):
             if field in body:
                 after[field] = body[field].strip()

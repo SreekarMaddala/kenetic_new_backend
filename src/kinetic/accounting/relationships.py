@@ -34,7 +34,10 @@ def constraints(record, before=None, action='', proposed=None):
         if not identifier or (field == 'materialId' and kind == 'material') or (field == 'itemId' and kind == 'inventory-item') or (field == 'employeeId' and kind == 'user') or (field == 'workerId' and kind == 'worker') or (field == 'gangId' and kind == 'worker-gang'):
             continue
         model.validate_id(entity, identifier)
-        targets.append((table_env, {'PK': pk, 'SK': f'{prefix}#{identifier}'}, entity, 'status', set() if reversal else {'Inactive', 'Disabled', 'Archived', 'Suspended'}))
+        material_closeout = kind == 'project-material-movement' and field in {'itemId', 'contractorId'} and action in {
+            'material.receive', 'material.cancel_dispatch', 'material.consume', 'material.return', 'material.damage',
+            'material.return_warehouse', 'material.approve_recovery', 'material.reverse_recovery'}
+        targets.append((table_env, {'PK': pk, 'SK': f'{prefix}#{identifier}'}, entity, 'status', set() if reversal or material_closeout else {'Inactive', 'Disabled', 'Archived', 'Suspended'}))
     if kind == 'project':
         for identifier in record.get('supervisorIds', []):
             model.validate_id('user', identifier)

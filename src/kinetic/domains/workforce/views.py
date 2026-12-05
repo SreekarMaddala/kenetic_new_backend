@@ -42,7 +42,7 @@ def profile(identity, table, org, pid, worker_id, query):
         raise ValueError('Choose a month using YYYY-MM')
     first = date.fromisoformat(month + '-01')
     last = calendar.monthrange(first.year, first.month)[1]
-    result = {'worker': {key: worker[key] for key in ('workerId', 'name', 'rate', 'type', 'createdAt', 'gangId', 'gangName', 'status', 'statusReason', 'statusChangedAt') if key in worker},
+    result = {'worker': {key: worker[key] for key in ('workerId', 'name', 'rate', 'type', 'createdAt', 'gangId', 'gangName', 'status', 'statusReason', 'statusChangedAt', 'aadhaarTemporary') if key in worker},
               'month': month, 'projectId': pid, 'attendance': [], 'summary': None, 'recordedAdvances': 0, 'advances': [], 'advancesHasMore': False}
     if not pid:
         from kinetic.domains.workforce.identity import photo_url

@@ -1994,6 +1994,11 @@
         "maxLength": 4000,
         "type": "string"
       },
+      "contractorId": {
+        "entity": "subcontractor",
+        "pattern": "^sub_[0-9a-f]{32}$",
+        "type": "string"
+      },
       "date": {
         "format": "date",
         "type": "string"
@@ -2001,6 +2006,11 @@
       "expectedVersion": {
         "minimum": 0,
         "type": "integer"
+      },
+      "holdingId": {
+        "entity": "warehouse-event",
+        "pattern": "^war_[0-9a-f]{32}$",
+        "type": "string"
       },
       "indentId": {
         "entity": "material",
@@ -2015,8 +2025,32 @@
         "maxLength": 4000,
         "type": "string"
       },
+      "itemId": {
+        "entity": "inventory-item",
+        "pattern": "^itm_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "location": {
+        "maxLength": 4000,
+        "type": "string"
+      },
       "materialName": {
         "maxLength": 4000,
+        "type": "string"
+      },
+      "materialOperation": {
+        "enum": [
+          "dispatch",
+          "receive",
+          "cancel_dispatch",
+          "issue",
+          "consume",
+          "return",
+          "damage",
+          "return_warehouse",
+          "approve_recovery",
+          "reverse_recovery"
+        ],
         "type": "string"
       },
       "movementType": {
@@ -2037,6 +2071,10 @@
         "pattern": "^pro_[0-9a-f]{32}$",
         "type": "string"
       },
+      "purpose": {
+        "maxLength": 4000,
+        "type": "string"
+      },
       "qty": {
         "maximum": 1000000000000,
         "minimum": 0,
@@ -2052,6 +2090,42 @@
         "minimum": 0,
         "type": "number"
       },
+      "reason": {
+        "maxLength": 4000,
+        "type": "string"
+      },
+      "receivedBy": {
+        "maxLength": 4000,
+        "type": "string"
+      },
+      "recipientType": {
+        "enum": [
+          "Company",
+          "Subcontractor"
+        ],
+        "type": "string"
+      },
+      "recoveryId": {
+        "entity": "warehouse-event",
+        "pattern": "^war_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "recoveryMode": {
+        "enum": [
+          "Free",
+          "Recoverable"
+        ],
+        "type": "string"
+      },
+      "recoveryRate": {
+        "maximum": 1000000000000,
+        "minimum": 0,
+        "type": "number"
+      },
+      "reference": {
+        "maxLength": 4000,
+        "type": "string"
+      },
       "requestId": {
         "pattern": "[A-Za-z0-9_-]{8,80}",
         "type": "string"
@@ -2059,6 +2133,11 @@
       "targetProjectId": {
         "entity": "project",
         "pattern": "^pro_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "transferId": {
+        "entity": "warehouse-event",
+        "pattern": "^war_[0-9a-f]{32}$",
         "type": "string"
       },
       "unit": {

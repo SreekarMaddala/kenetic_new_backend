@@ -6,7 +6,8 @@ from kinetic.shared.values import rows
 
 def totals():
     return dict(contractValue=Decimal(0), advancesPaid=Decimal(0), workPayments=Decimal(0),
-                unclassifiedPaid=Decimal(0), totalPaid=Decimal(0), pendingPayments=Decimal(0))
+                unclassifiedPaid=Decimal(0), totalPaid=Decimal(0), pendingPayments=Decimal(0),
+                approvedMaterialRecovery=Decimal(0), pendingMaterialRecovery=Decimal(0))
 
 
 def report(org):
@@ -58,6 +59,15 @@ def report(org):
             detail[field] += amount
         elif status in {'draft', 'pending'}:
             detail['pendingPayments'] += amount
+    for holding in rows(get_table('INVENTORY_TABLE'), org=org, prefix='material-holding#'):
+        detail = assignments.get((holding.get('projectId'), holding.get('contractorId')))
+        if detail is None or holding.get('recoveryMode') != 'Recoverable':
+            continue
+        rate = holding.get('recoveryRate', Decimal(0))
+        approved = holding.get('approvedRecoveryQty', 0)
+        eligible = holding.get('consumedQty', 0) + holding.get('damagedQty', 0)
+        detail['approvedMaterialRecovery'] += approved * rate
+        detail['pendingMaterialRecovery'] += (eligible - approved) * rate
     for profile in profiles.values():
         for detail in profile['projects']:
             for field in totals():
