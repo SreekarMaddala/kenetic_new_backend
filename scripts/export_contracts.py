@@ -7,6 +7,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / 'src'))
 from kinetic import contracts
 from kinetic.shared import model
 
+ROOT = Path(__file__).resolve().parents[1]
+DEFAULT_FRONTEND_ROOT = ROOT.parent / 'kenetic_new_frontend'
 
 def ts_type(spec):
     if spec['type'] == 'array' and spec.get('items'):
@@ -18,8 +20,7 @@ def ts_type(spec):
     return {'string': 'string', 'number': 'number', 'integer': 'number', 'boolean': 'boolean', 'array': 'string[]'}[spec['type']]
 
 
-def artifacts():
-    root = Path(__file__).resolve().parents[2]
+def artifacts(frontend_root=DEFAULT_FRONTEND_ROOT):
     schemas = json.loads(json.dumps(contracts.export()))
     for schema in schemas.values():
         for spec in schema['properties'].values():
@@ -37,15 +38,19 @@ def artifacts():
     lines.append('export type CreateRequests = {')
     lines.extend('  ' + json.dumps(resource) + ': ' + name + ';' for resource, name in names.items())
     lines.extend(['};', '', 'export type ReversalRequest = { reason: string; reference: string; requestId: string; expectedVersion: number };', ''])
-    return {root / 'backend/docs/API_CONTRACTS.json': json.dumps(schemas, indent=2, sort_keys=True) + '\n',
-            root / 'frontend/src/lib/generated/contracts.ts': '\n'.join(lines)}
+    return {ROOT / 'docs/API_CONTRACTS.json': json.dumps(schemas, indent=2, sort_keys=True) + '\n',
+            frontend_root / 'src/lib/generated/contracts.ts': '\n'.join(lines)}
 
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--check', action='store_true')
+    parser.add_argument('--frontend-root', type=Path, default=DEFAULT_FRONTEND_ROOT,
+                        help='Path to the ERP frontend checkout')
     args = parser.parse_args()
-    for path, content in artifacts().items():
+    if not (args.frontend_root / 'package.json').is_file():
+        parser.error(f'Frontend checkout not found: {args.frontend_root}. Pass --frontend-root.')
+    for path, content in artifacts(args.frontend_root).items():
         if args.check:
             if not path.exists() or path.read_text(encoding='utf-8') != content:
                 raise SystemExit('Regenerate stale contracts: ' + str(path))

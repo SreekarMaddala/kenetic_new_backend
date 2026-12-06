@@ -41,8 +41,8 @@ def test_provisioning_adds_both_missing_indexes_and_is_repeatable(monkeypatch):
 
 
 def test_generated_contracts_match_the_authoritative_schemas():
-    root = Path(__file__).resolve().parents[2]
-    generator = module(root / 'backend/scripts/export_contracts.py', 'contract_generator')
+    root = Path(__file__).resolve().parents[1]
+    generator = module(root / 'scripts/export_contracts.py', 'contract_generator')
     for path, expected in generator.artifacts().items():
         assert path.read_text(encoding='utf-8') == expected
 

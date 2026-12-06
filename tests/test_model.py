@@ -1,24 +1,13 @@
 import json
 import re
-from pathlib import Path
-import importlib.util
 
 import boto3
 import pytest
 from moto import mock_aws
 from kinetic.shared import model
 from kinetic.shared.database import get_table
+from scripts.local_database import table_definitions
 import lambda_api as api
-
-
-def table_definitions():
-    root = Path(__file__).resolve().parents[2]
-    spec = importlib.util.spec_from_file_location('domain_setup', root / 'aws-setup/create_tables.py')
-    setup = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(setup)
-    from kinetic.shared.resource_names import table_names
-    mapping = {name: env for env, name in table_names().items()}
-    return [(definition, mapping[definition['TableName']]) for definition in setup.definitions()]
 
 
 @pytest.fixture

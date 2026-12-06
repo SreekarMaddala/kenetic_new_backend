@@ -186,6 +186,8 @@ def request_schema(resource, path, method):
 
 
 def validate(resource, path, method, body, existing=None):
+    if resource == "subcontractor-payment-workspace":
+        return  # Each operation validates its independent, versioned request schema.
     if (method not in {'POST', 'PUT', 'PATCH'}):
         return
     props, required = request_schema(resource, path, method)

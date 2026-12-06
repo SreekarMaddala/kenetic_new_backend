@@ -40,15 +40,25 @@ def test_registry_is_organization_scoped_and_admin_only(database):
     assert call(api.workforce_handler, PATH, "POST", {"operation": "allocate"})["statusCode"] == 400
 
 
-@pytest.mark.parametrize('sub,role', [(ADMIN_A, 'operations_admin'), (SUPER_USER, 'super_admin')])
+@pytest.mark.parametrize('sub,role,allowed', [
+    (ADMIN_A, 'operations_admin', True),
+    (SUPER_USER, 'super_admin', False),
+])
 @pytest.mark.parametrize('explicit', [False, True])
-def test_only_supervisors_can_create_or_correct_worker_attendance(database, sub, role, explicit):
+def test_attendance_write_access_by_role(database, sub, role, allowed, explicit):
     worker = data(call(api.workforce_handler, PATH, 'POST', {'operation': 'register', 'name': 'Worker', 'rate': 800}))
     body = {'projectId': PROJECT_A, 'workerId': worker['workerId'], 'date': '2026-09-01'}
     data(call(api.workforce_handler, PATH, 'POST', dict(body, operation='allocate')))
     attendance = dict(body, status='Present', paymentStatus='Not paid')
     if explicit:
         attendance['operation'] = 'attendance'
+    assert call(api.workforce_handler, PATH, 'POST', attendance, sub=ADMIN_B, org=ORG_B)['statusCode'] == 403
+    if allowed:
+        saved = data(call(api.workforce_handler, PATH, 'POST', attendance, sub=sub, role=role))
+        corrected = data(call(api.workforce_handler, PATH, 'POST',
+                              dict(attendance, status='Absent', expectedVersion=saved['version']), sub=sub, role=role))
+        assert corrected['status'] == 'Absent'
+        return
     assert call(api.workforce_handler, PATH, 'POST', attendance, sub=sub, role=role)['statusCode'] == 403
     assert not data(call(api.workforce_handler, PATH, query={'projectId': PROJECT_A, 'date': body['date']}))[0]['attendanceRecorded']
     saved = data(call(api.workforce_handler, PATH, 'POST', attendance, **SITE))

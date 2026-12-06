@@ -216,7 +216,7 @@ def labour(identity, method, body, query, pk, org, pid):
                                  name_claim, audit.operation(identity, 'gang.created', after=gang)])
         return clean(gang)
     if operation == "attendance":
-        require_role(identity, SUPERVISOR)
+        require_role(identity, OPERATIONS_ADMIN, SUPERVISOR)
     wid = body.get('workerId') or body.get('labourAttendanceId') or ((model.new_id('worker', body.get('requestId'))))
     model.validate_id('worker', wid)
     key = {"PK": (f'ORG#{org}'), "SK": (f'WORKER#{wid}')}

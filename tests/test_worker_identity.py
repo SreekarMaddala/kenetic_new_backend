@@ -98,6 +98,9 @@ def test_worker_can_be_onboarded_without_photo():
     assert worker['aadhaarLast4'] == '0123'
     assert 'photoKey' not in worker
     assert 'aadhaarNumber' not in worker
+    assert data(call(body))['workerId'] == worker['workerId']
+    profile = data(call(method='GET', path=PATH + '/' + worker['workerId']))['worker']
+    assert profile['photoUrl'] is None
 
 
 def test_upload_is_admin_only_and_uses_authenticated_org_and_stable_worker_id():

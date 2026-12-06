@@ -29,7 +29,9 @@ def before_collection(r):
         if project_id:
             raise ValueError('Open subcontractor analytics outside a project')
         from kinetic.domains.project_commercial.analytics import report
-        return _response(200, {'success': True, 'data': report(org_id)})
+        directory = r.query.get('view') == 'payment-directory'
+        return _response(200, {'success': True, 'data': report(
+            org_id, payment_directory=directory, project_id=r.query.get('project') if directory else None)})
     if resource == 'subcontractor' and path.endswith('/reverse') and project_id:
         if method != 'POST':
             return _error(405, 'METHOD_NOT_ALLOWED', 'Use POST to reverse a procurement request')
@@ -54,7 +56,7 @@ def execute(r):
         raise ValueError('Deactivate subcontractors to preserve project history')
     if method == 'POST':
         if data.get('type') == 'Procurement':
-            require_role(identity, SUPERVISOR)
+            require_role(identity, OPERATIONS_ADMIN, SUPERVISOR)
             data.setdefault('status', 'Pending')
         workflow_validation.validate_subcontractor(data, org_id, pk, project_id)
 

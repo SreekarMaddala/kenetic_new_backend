@@ -1,6 +1,6 @@
 import json
 import pytest
-from test_security_workflows import ADMIN_A, ORG_A, PROJECT_A, PROJECT_B, SITE_A, database, event, data
+from test_security_workflows import ADMIN_A, ORG_A, PROJECT_A, PROJECT_B, SITE_A, SUPER_USER, database, event, data
 from test_subcontractors import call, onboard
 from kinetic.shared.database import get_table
 
@@ -16,11 +16,16 @@ def setup_request():
     return request, body
 
 
-def test_supervisor_submits_and_admin_reviews_but_cannot_request(database):
+def test_supervisor_and_admin_submit_procurement_requests(database):
     request, body = setup_request()
     assert request['status'] == 'Pending'
     assert request['createdBy'] == SITE_A and request['supervisorId'] == SITE_A
-    assert call(ENDPOINT, 'POST', body)['statusCode'] == 403
+    admin_request = data(call(ENDPOINT, 'POST', body))
+    assert admin_request['status'] == 'Pending' and admin_request['createdBy'] == ADMIN_A
+    admin_path = ENDPOINT + '/' + admin_request['subcontractorId']
+    assert call(admin_path, 'PATCH', {'status': 'Approved'})['statusCode'] == 403
+    reviewed = data(call(admin_path, 'PATCH', {'status': 'Approved'}, sub=SUPER_USER, role='super_admin'))
+    assert reviewed['approvedBy'] == SUPER_USER
     assert call(ENDPOINT, 'POST', {**body, 'status': 'Approved'}, **SITE)['statusCode'] == 400
     path = ENDPOINT + '/' + request['subcontractorId']
     assert call(path, 'PATCH', {'status': 'Approved'}, **SITE)['statusCode'] == 403

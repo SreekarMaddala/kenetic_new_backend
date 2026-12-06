@@ -14,6 +14,10 @@ DOMAIN_CONFIG = {
     "governance": ("SETTINGS_TABLE", (OPERATIONS_ADMIN, SUPER_ADMIN)),
 }
 
+PAYMENT_WORKSPACE = re.compile(
+    r'/projects/[^/]+/payments/subcontractor/(bills|advances)'
+    r'(?:/models(?:/([a-f0-9]{32})(?:/records(?:/([a-f0-9]{32})(?:/(transactions))?)?)?)?)?'
+)
 ID_FIELDS = {
     "organization": "orgId",
     "user": "employeeId",
@@ -44,6 +48,8 @@ ID_FIELDS = {
 
 def _resource(path):
     """Return a stable entity name from every supported frontend route."""
+    if PAYMENT_WORKSPACE.fullmatch(path):
+        return "subcontractor-payment-workspace"
     segments = path.strip("/").split("/")
     # Identify the collection, never a user-controlled record ID later in the URL.
     if segments[0] == "super-admin":
@@ -112,6 +118,8 @@ def _id_field(resource):
 
 def _check_route(domain, path, method):
     """Greedy API Gateway routes must not turn unknown URLs into arbitrary CRUD."""
+    if domain == "finance" and "/payments/subcontractor/" in path:
+        return bool(PAYMENT_WORKSPACE.fullmatch(path)) and method in {"GET", "POST", "PATCH"}
     if domain == 'governance' and re.match(r'/projects/[^/]+/payroll(?:/|$)', path):
         match = re.fullmatch(r'/projects/[^/]+/payroll(?:/(me|staff|disburse|\d{4}-(?:0[1-9]|1[0-2])))?', path)
         if not match:

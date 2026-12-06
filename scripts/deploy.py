@@ -1,6 +1,7 @@
 """Build and deploy the prepared template, rejecting per-method permissions."""
 import argparse
 import ast
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -68,14 +69,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--build-only', action='store_true')
     parser.add_argument('--config-env', default='dev')
+    parser.add_argument('--frontend-root', type=Path, help='Path to the ERP frontend checkout')
     args = parser.parse_args()
     sam = shutil.which('sam')
     if not sam:
         raise SystemExit('AWS SAM CLI is required')
     subprocess.run([sys.executable, str(ROOT / 'scripts/check_architecture.py')], cwd=ROOT, check=True)
-    subprocess.run([sys.executable, str(ROOT / 'scripts/export_contracts.py'), '--check'], cwd=ROOT, check=True)
-    subprocess.run([sys.executable, str(ROOT / 'scripts/prepare_deploy.py')], cwd=ROOT, check=True)
-    subprocess.run([sam, 'build', '--template-file', str(ROOT / '.aws-sam/prepared-template.yaml')], cwd=ROOT, check=True)
+    contract_check = [sys.executable, str(ROOT / 'scripts/export_contracts.py'), '--check']
+    if args.frontend_root:
+        contract_check.extend(['--frontend-root', str(args.frontend_root.resolve())])
+    subprocess.run(contract_check, cwd=ROOT, check=True)
+    subprocess.run([sys.executable, '-X', 'utf8', str(ROOT / 'scripts/prepare_deploy.py')], cwd=ROOT, check=True)
+    sam_env = {**os.environ, 'PYTHONUTF8': '1'}
+    subprocess.run([sam, 'build', '--template-file', str(ROOT / '.aws-sam/prepared-template.yaml')],
+                   cwd=ROOT, env=sam_env, check=True)
     build_dir = ROOT / '.aws-sam/build'
     prune_artifacts(build_dir)
     built = build_dir / 'template.yaml'
@@ -83,7 +90,7 @@ def main():
     if not args.build_only:
         subprocess.run([sam, 'deploy', '--config-env', args.config_env,
                         '--config-file', str(ROOT / 'samconfig.toml'),
-                        '--template-file', str(built)], cwd=ROOT, check=True)
+                        '--template-file', str(built)], cwd=ROOT, env=sam_env, check=True)
 
 
 if __name__ == '__main__':

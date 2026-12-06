@@ -6,7 +6,7 @@ import time
 from boto3.dynamodb.conditions import Key
 
 
-def page(table, query, scope, pk=None, prefix='', org=None, directory=None, approval=False):
+def page(table, query, scope, pk=None, prefix='', org=None, directory=None, approval=False, filters=None):
     try:
         limit = int(query.get('limit', 50))
     except (ValueError, TypeError):
@@ -49,6 +49,8 @@ def page(table, query, scope, pk=None, prefix='', org=None, directory=None, appr
             args['ExclusiveStartKey'] = key
         except (ValueError, TypeError, KeyError, UnicodeError):
             raise ValueError('Invalid cursor for this collection')
+    if filters is not None:
+        args['FilterExpression'] = filters
     result = table.query(**args)
     entries = result.get('Items', [])
     if not pk and entries:

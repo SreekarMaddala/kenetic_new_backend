@@ -8,11 +8,12 @@ import yaml
 
 from kinetic.shared.resource_names import TABLE_FUNCTIONALITY, resource_name, table_names
 
-ROOT = Path(__file__).resolve().parents[2]
+ROOT = Path(__file__).resolve().parents[1]
+AWS_SETUP = ROOT.parent / 'aws-setup'
 
 
 def load_table_setup():
-    spec = importlib.util.spec_from_file_location('table_setup', ROOT / 'aws-setup/create_tables.py')
+    spec = importlib.util.spec_from_file_location('table_setup', AWS_SETUP / 'create_tables.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -25,7 +26,7 @@ def resolve(value, environment):
 
 
 def test_tables_and_functions_have_disjoint_environment_names():
-    template = yaml.safe_load((ROOT / 'backend/template.yaml').read_text())
+    template = yaml.safe_load((ROOT / 'template.yaml').read_text(encoding='utf-8'))
     setup = load_table_setup()
     deployments = {}
     for environment in ('dev', 'prod'):
@@ -48,9 +49,9 @@ def test_tables_and_functions_have_disjoint_environment_names():
 
 
 def test_manifest_and_iam_permissions_target_the_named_tables():
-    manifest = json.loads((ROOT / 'aws-setup/tables.json').read_text())
+    manifest = json.loads((AWS_SETUP / 'tables.json').read_text(encoding='utf-8'))
     assert {table['environmentVariable'] for table in manifest['tables']} == set(TABLE_FUNCTIONALITY)
-    template = yaml.safe_load((ROOT / 'backend/template.yaml').read_text())
+    template = yaml.safe_load((ROOT / 'template.yaml').read_text(encoding='utf-8'))
     names = set(table_names('prod').values())
     known_references = set(template['Parameters']) | set(template['Resources'])
     table_arns = []

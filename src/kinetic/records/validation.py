@@ -123,6 +123,10 @@ def validate_transition(identity, resource, old, body):
         require_role(identity, OPERATIONS_ADMIN, SUPER_ADMIN)
         old_status = str(old.get("status", "Pending")).lower()
         new_status = str(body["status"]).lower()
+        if (resource == "subcontractor" and old.get("type") == "Procurement"
+                and old_status != new_status and new_status == "approved"
+                and old.get("createdBy") == identity.user_id):
+            raise AuthorizationError("Another administrator must approve this procurement request")
         transitions = {"draft": {"pending"}, "pending": {"approved", "rejected"}, "approved": {"issued"} if resource == "material" else set(), "rejected": {"pending"}}
         if new_status != old_status and new_status not in transitions.get(old_status, set()):
             raise ValueError("Invalid approval transition")

@@ -3,6 +3,11 @@ import boto3
 from decimal import Decimal
 from typing import Any, Dict
 from functools import lru_cache
+from threading import Lock, local
+
+
+_local_resources = local()
+_local_resource_lock = Lock()
 
 
 @lru_cache(maxsize=4)
@@ -15,6 +20,11 @@ def get_dynamo_resource():
     endpoint_url = os.environ.get("DYNAMODB_ENDPOINT_OVERRIDE")
     if os.environ.get('AWS_LAMBDA_FUNCTION_NAME'):
         return _lambda_resource(os.environ.get('AWS_REGION') or os.environ.get('AWS_DEFAULT_REGION'), endpoint_url)
+    if os.environ.get('KINETIC_REUSE_DYNAMODB_RESOURCE') == '1':
+        if not hasattr(_local_resources, 'dynamodb'):
+            with _local_resource_lock:
+                _local_resources.dynamodb = boto3.resource('dynamodb', endpoint_url=endpoint_url)
+        return _local_resources.dynamodb
     if endpoint_url:
         return boto3.resource("dynamodb", endpoint_url=endpoint_url)
     return boto3.resource("dynamodb")

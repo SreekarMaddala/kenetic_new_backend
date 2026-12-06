@@ -56,8 +56,8 @@ def test_direct_executive_report_and_date_validation(app_database):
 
 
 def test_template_wires_only_direct_request_handlers():
-    root = Path(__file__).resolve().parents[2]
-    template = yaml.safe_load((root / 'backend/template.yaml').read_text(encoding='utf-8'))
+    root = Path(__file__).resolve().parents[1]
+    template = yaml.safe_load((root / 'template.yaml').read_text(encoding='utf-8'))
     resources = template['Resources']
     functions = [r['Properties'] for r in resources.values() if r['Type'] == 'AWS::Serverless::Function']
     assert len(functions) == 11

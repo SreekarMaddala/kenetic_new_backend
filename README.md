@@ -59,17 +59,20 @@ and approval transitions remain in `records/validation.py`.
 
 ## Local checks
 
-Run these commands from the repository root:
+Run these commands from the backend repository root:
 
 ```powershell
-python -m pip install -r backend/requirements-dev.txt
-python -m pytest backend/tests -q
-python backend/scripts/check_architecture.py
-python backend/scripts/export_contracts.py --check
-python backend/scripts/deploy.py --build-only
+python -m pip install -r requirements-dev.txt
+python -m pytest tests -q
+python scripts/check_architecture.py
+python scripts/export_contracts.py --check
+python scripts/deploy.py --build-only
 ```
 
 Building requires AWS SAM CLI and Python 3.13 on PATH. `--build-only` does not deploy.
+Workflow tests and local sign-in use an in-memory DynamoDB schema in
+`scripts/local_database.py`. The provisioning and provider onboarding tests
+also require the original sibling `aws-setup` directory.
 The development photo bucket `kenetic-workers-details` is in `ap-south-2`, while
 the API runs in `ap-south-1`. Keep `WorkerPhotosRegion=ap-south-2` in deployment
 parameter overrides. CloudFormation preserves an existing parameter value when
@@ -84,11 +87,13 @@ use this preparation/build workflow.
 If schemas change, regenerate and review both contract artifacts:
 
 ```powershell
-python backend/scripts/export_contracts.py
+python scripts/export_contracts.py
 ```
 
 The contract outputs are `docs/API_CONTRACTS.json` and
-`frontend/src/lib/generated/contracts.ts`. `tests/lambda_api.py` is a test-only
+`src/lib/generated/contracts.ts` in the sibling `kenetic_new_frontend` checkout.
+Pass `--frontend-root` to the exporter or deploy script if that checkout is elsewhere.
+`tests/lambda_api.py` is a test-only
 index of public handlers; production does not import it.
 
 ## Runtime packaging and Layers
@@ -114,3 +119,84 @@ above. Avoid importing other Lambda entry points.
 This structural migration preserves the existing business behavior. The access,
 salary-version and attendance-date issues identified in the audit require separate
 behavioral fixes and are not claimed as resolved by reorganizing the modules.
+
+## Local sign-in without AWS
+
+From this backend directory, run `python scripts/local_api.py` with the development
+requirements installed. The server binds to `127.0.0.1:3001` and prints the local
+Super Admin, Operations Admin, and Supervisor emails and their shared local password. The
+Supervisor is assigned to the sample project. The sample organization, project,
+and changes are in memory and reset when the server restarts.
+
+Set `VITE_LOCAL_AUTH=true` in the frontend's `.env.development.local`, then restart
+Vite. Vite proxies requests to the local API on port 3001 in this mode. Remove the
+setting and restart Vite to resume Cognito sign-in with the configured API URL.
+
+## Persistent local DynamoDB
+
+Use Java 17 or later and extract the official
+[DynamoDB Local distribution](https://docs.aws.amazon.com/amazondynamodb/latest/developerguide/DynamoDBLocal.DownloadingAndRunning.html)
+into `.dynamodb-local/runtime`. From the backend repository root, start the
+database in one PowerShell terminal:
+
+```powershell
+New-Item -ItemType Directory -Force .dynamodb-local/data | Out-Null
+java "-Djava.library.path=.dynamodb-local/runtime/DynamoDBLocal_lib" -jar .dynamodb-local/runtime/DynamoDBLocal.jar -sharedDb -dbPath .dynamodb-local/data -port 8000 -disableTelemetry
+```
+
+In another terminal, start the API:
+
+```powershell
+..venv\Scripts\python.exe scripts/local_api.py --dynamodb-local
+```
+
+Use the same frontend local sign-in setting and the credentials printed by the
+API. The API creates missing tables and seeds missing sample records. DynamoDB
+records survive restarts as long as you keep `.dynamodb-local/data`. Cognito and
+S3 are still mocked, so uploaded files and mock Cognito changes reset when the
+API stops. The default API command still supports disposable in-memory sessions.
+
+### Compare or clone the development table structure
+
+With a read-only AWS CLI profile, capture table definitions and settings in the
+ignored local directory, then compare keys, key types, indexes and projections
+against the current local database:
+
+```powershell
+..venv\Scripts\python.exe scripts/dynamodb_schema.py capture .dynamodb-local/dev-schema.json --profile YOUR_PROFILE
+..venv\Scripts\python.exe scripts/dynamodb_schema.py compare .dynamodb-local/dev-schema.json
+```
+
+To preserve the existing local data, start a second DynamoDB Local instance using
+a new `-dbPath` directory and `-port 8001`. Then run:
+
+```powershell
+..venv\Scripts\python.exe scripts/dynamodb_schema.py clone-local .dynamodb-local/dev-schema.json --local-port 8001
+..venv\Scripts\python.exe scripts/local_api.py --dynamodb-local --dynamodb-port 8001
+```
+
+Capture reads table metadata only. Clone creates missing tables on loopback and
+refuses to proceed if an existing table's structure differs. The manifest also
+records AWS settings such as billing mode, streams, TTL and point-in-time recovery
+for reference. Cloud infrastructure changes and migrations are applied separately.
+
+### Connect local code to AWS development data
+
+With your temporary AWS CLI profile, start the local backend in AWS development
+mode. This reads the Cognito settings from the Mumbai development stack and
+uses its existing DynamoDB tables:
+
+```powershell
+.\.venv\Scripts\python.exe scripts/local_api.py --aws-dev kenetic-schema --port 3002
+```
+
+Start the frontend with `VITE_LOCAL_AUTH=false` and
+`VITE_API_BASE_URL=http://127.0.0.1:3002`, using the same Cognito pool and app
+client as the development stack. Sign in with an existing app account.
+
+Saving records immediately writes to AWS. Reads and writes can incur charges.
+The terminal and `.dynamodb-local/aws-dev-usage.log` report request capacity
+when DynamoDB returns it. The
+launcher skips test-data seeding and table creation. Other AWS services are
+outside this mode, including S3 and Cognito admin operations. If the temporary
+profile expires, renew it with `aws login` and restart the backend.

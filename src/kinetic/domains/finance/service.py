@@ -26,6 +26,9 @@ def resolve_scope(identity, method, path, data, query, resource):
         raise ValueError('Payment not found')
     return dict(query, projectId=record['projectId']) if record.get('projectId') else query
 def before_collection(r):
+    if r.resource == "subcontractor-payment-workspace":
+        from kinetic.domains.finance.subcontractor_payments import dispatch
+        return dispatch(r)
     identity = r.identity
     method = r.method
     path = r.path
@@ -42,6 +45,8 @@ def before_collection(r):
         existing = table.get_item(Key={'PK': pk, 'SK': f'{resource.upper()}#{record_id}'}, ConsistentRead=True).get('Item')
         if not existing or existing.get('orgId') != org_id:
             return _error(404, 'NOT_FOUND', 'Transaction not found')
+        if existing.get('workspaceRecordId'):
+            raise ValueError('Reverse this transaction from its subcontractor payment workspace')
         return _response(200, {'success': True, 'data': _clean(finance.reverse_financial(table, identity, resource, existing, data))})
     return None
 
@@ -69,6 +74,8 @@ def prepare_update(r, existing):
     pk = r.pk
     org_id = r.org_id
     if resource == "payment":
+        if existing.get("workspaceRecordId"):
+            raise ValueError("Manage this transaction from its subcontractor payment workspace")
         if "status" in data:
             if set(data) != {"status"}:
                 raise ValueError("Review a payment separately from changes to its details")
