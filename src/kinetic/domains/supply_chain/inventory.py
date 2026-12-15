@@ -50,11 +50,21 @@ def stock(identity, method, path, body, pk, org, pid):
              "itemId": item_id, "item": name, "unit": unit, "qty": qty, "movementType": movement_type, "rate": number(body.get("rate", 0), "Rate"),
              "vendor": str(body.get("vendor", "")), "issuedTo": str(body.get("issuedTo", "")), "createdAt": now(), "date": body.get('date') or now()[:10], "createdBy": identity.user_id, 'requestId': request_id}
     event["amount"] = event["rate"] * qty
+    if body.get('vendorId'):
+        event['vendorId'] = body['vendorId']
     existing = table.get_item(Key={"PK": central, "SK": event["SK"]}, ConsistentRead=True).get("Item")
     if existing:
-        if existing.get('movementType', 'issue' if kind == 'issue-vouchers' else 'receipt') != movement_type or any(existing.get(k) != event.get(k) for k in ("itemId", "qty", "targetProjectId", "rate", "vendor", "issuedTo")) or (body.get('date') and existing.get('date') != body['date']):
+        comparison = ("itemId", "qty", "targetProjectId", "rate", "vendorId", "issuedTo") + (() if event.get('vendorId') else ("vendor",))
+        if existing.get('movementType', 'issue' if kind == 'issue-vouchers' else 'receipt') != movement_type or any(existing.get(k) != event.get(k) for k in comparison) or (body.get('date') and existing.get('date') != body['date']):
             raise ValueError("Request ID already used for a different movement")
         return clean(existing)
+    if event.get('vendorId'):
+        model.validate_id('vendor', event['vendorId'])
+        vendor = get_table('PARTIES_TABLE').get_item(
+            Key={'PK': central, 'SK': f"VENDOR#{event['vendorId']}"}, ConsistentRead=True).get('Item')
+        if not vendor or vendor.get('orgId') != org or vendor.get('status', 'Active') != 'Active':
+            raise ValueError('Choose an active vendor in this organization')
+        event['vendor'] = vendor['name']
     operations = [{"Put": {"TableName": table.name, "Item": event, "ConditionExpression": "attribute_not_exists(PK)"}}]
     catalog_key = {'PK': central, 'SK': f'INVENTORY-ITEM#{item_id}'}
     catalog = table.get_item(Key=catalog_key, ConsistentRead=True).get('Item')

@@ -2147,6 +2147,11 @@
       "vendor": {
         "maxLength": 4000,
         "type": "string"
+      },
+      "vendorId": {
+        "entity": "vendor",
+        "pattern": "^ven_[0-9a-f]{32}$",
+        "type": "string"
       }
     },
     "required": [

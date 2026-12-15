@@ -17,6 +17,36 @@ def supplier(ids):
     return data(call(api.supply_chain_handler, "/vendors", "POST", {"name": "Supplier", "materialIds": ids}))
 
 
+def test_receipt_links_registered_vendor_and_preserves_name_on_retry(database):
+    cement = material()
+    vendor = supplier([cement['itemId']])
+    body = dict(item='Cement', unit='Bags', qty=10, rate=350,
+                vendorId=vendor['vendorId'], vendor='Untrusted name', requestId='vendor-grn-001')
+    receipt = data(call(api.supply_chain_handler, '/warehouse/grn', 'POST', body))
+    assert receipt['vendorId'] == vendor['vendorId']
+    assert receipt['vendor'] == 'Supplier'
+    data(call(api.supply_chain_handler, '/vendors/' + vendor['vendorId'], 'PATCH', {'name': 'Renamed supplier'}))
+    retry = data(call(api.supply_chain_handler, '/warehouse/grn', 'POST', body))
+    assert retry['warehouseEventId'] == receipt['warehouseEventId']
+    assert retry['vendor'] == 'Supplier'
+    assert data(call(api.supply_chain_handler, '/inventory'))[0]['centralStock'] == 10
+    another = supplier([])
+    assert call(api.supply_chain_handler, '/warehouse/grn', 'POST', {**body, 'vendorId': another['vendorId']})['statusCode'] == 400
+
+
+def test_receipt_rejects_foreign_and_inactive_vendors_without_adding_stock(database):
+    cement = material()
+    foreign = data(call(api.supply_chain_handler, '/vendors', 'POST', {'name': 'Foreign'}, sub=ADMIN_B, org=ORG_B))
+    vendor = supplier([cement['itemId']])
+    data(call(api.supply_chain_handler, '/vendors/' + vendor['vendorId'], 'PATCH', {'status': 'Inactive'}))
+    for vendor_id in (foreign['vendorId'], vendor['vendorId']):
+        response = call(api.supply_chain_handler, '/warehouse/grn', 'POST', dict(
+            item='Cement', unit='Bags', qty=10, vendorId=vendor_id, requestId='invalid-vendor-grn'))
+        assert response['statusCode'] == 400
+    assert data(call(api.supply_chain_handler, '/warehouse/grn')) == []
+    assert data(call(api.supply_chain_handler, '/inventory'))[0]['centralStock'] == 0
+
+
 def payment(vendor, item, **extra):
     body = dict(projectId=PROJECT_A, vendorId=vendor["vendorId"], materialId=item["itemId"], amount=40, mode="Cash", reference="cash-receipt", requestId="vendor-payment-001")
     return data(call(api.finance_handler, "/payments", "POST", {**body, **extra}))

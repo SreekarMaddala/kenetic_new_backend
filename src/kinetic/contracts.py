@@ -36,7 +36,7 @@ SCHEMAS = {
     'document': fields('title category revision filename storageKey contentType', 'size', enums={'status': ['Active', 'Archived']}),
     'vendor': fields('name type email phone materialsSupplied', ids={}, enums={'status': ['Active', 'Inactive']}),
     'inventory-item': fields('name category unit', 'reorderLevel', enums={'status': ['Active', 'Inactive']}),
-    'warehouse-event': fields('item materialName unit vendor issuedTo category', 'qty quantity rate', 'date', ids={'targetProjectId': 'project', 'indentId': 'material'}, enums={'movementType': ['issue', 'return', 'usage']}),
+    'warehouse-event': fields('item materialName unit vendor issuedTo category', 'qty quantity rate', 'date', ids={'targetProjectId': 'project', 'indentId': 'material', 'vendorId': 'vendor'}, enums={'movementType': ['issue', 'return', 'usage']}),
     'bill': fields('billNumber clientOrContractor type remarks adjustmentReason', 'grossAmount netPayable retentionDeduction tdsDeduction', 'date periodFrom periodTo', ids={'vendorId': 'vendor', 'documentId': 'document'}, enums={'status': ['Draft', 'Pending', 'Approved', 'Rejected']}),
     'expense': fields('category description submittedBy', 'amount', 'date', ids={'supervisorId': 'user'}, enums={'status': ['Draft', 'Pending', 'Approved', 'Rejected']}),
     'payment': fields('description reference', 'amount', 'date', ids={'vendorId': 'vendor', 'materialId': 'inventory-item', 'billId': 'bill', 'contractorId': 'subcontractor'}, enums={'mode': ['NEFT', 'RTGS', 'Cheque', 'Cash', 'UPI'], 'status': ['Draft', 'Pending', 'Approved', 'Rejected']}),
