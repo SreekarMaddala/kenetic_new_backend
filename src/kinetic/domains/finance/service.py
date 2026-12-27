@@ -57,6 +57,9 @@ def execute(r):
     resource = r.resource
     pk = r.pk
     org_id = r.org_id
+    if resource == 'bill' and method == 'POST' and 'items' in data:
+        from kinetic.domains.finance.vendor_bills import prepare
+        prepare(data, org_id, pk)
     if resource == 'expense' and method in {'POST', 'PUT', 'PATCH'} and data.get('paidById'):
         payer = get_table('USERS_TABLE').get_item(Key={'PK': f'ORG#{org_id}', 'SK': 'USER#' + data['paidById']}, ConsistentRead=True).get('Item')
         if not payer or payer.get('orgId') != org_id or payer.get('status') != 'Active':
@@ -84,6 +87,11 @@ def prepare_update(r, existing):
             merged = {**existing, **data}
             finance.payment_material(merged, org_id, pk)
             data.update({k: merged[k] for k in ("vendorName", "material", "materialUnit", "contractorName") if k in merged})
+
+
+def before_update(r, existing):
+    if r.resource == 'bill' and ('items' in r.data or existing.get('items') and set(r.data) - {'status'}):
+        raise ValueError('Itemized invoices cannot be edited after submission; reject and record a corrected invoice')
 
 
 def commit_update(r, existing):

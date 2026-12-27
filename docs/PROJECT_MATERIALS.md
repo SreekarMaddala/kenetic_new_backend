@@ -6,7 +6,9 @@ subcontractor. Subcontractor issues require an active assignment to that project
 
 New dispatches deduct central stock and create an in-transit transfer. A project
 administrator or assigned supervisor acknowledges all or part of the delivery.
-Only acknowledged quantities enter available project stock. Administrators can
+The destination can be the project store or an active subcontractor assigned to
+the project. Subcontractor deliveries enter that recipient's holding directly on
+acknowledgment, without briefly becoming project-store stock. Administrators can
 cancel an unreceived quantity, which returns it to the central warehouse.
 
 An issue deducts available project stock and creates a recipient holding. Consumption

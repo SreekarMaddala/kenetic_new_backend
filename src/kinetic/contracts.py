@@ -50,7 +50,9 @@ SCHEMAS['warehouse-event'].update(fields(
          'recoveryId': 'warehouse-event', 'contractorId': 'subcontractor'},
     enums={'materialOperation': ['dispatch', 'receive', 'cancel_dispatch', 'issue', 'consume', 'return', 'damage',
                                   'return_warehouse', 'approve_recovery', 'reverse_recovery'],
-           'recipientType': ['Company', 'Subcontractor'], 'recoveryMode': ['Free', 'Recoverable']}))
+           'recipientType': ['Company', 'Subcontractor'],
+           'destinationType': ['ProjectStore', 'Subcontractor'],
+           'recoveryMode': ['Free', 'Recoverable']}))
 SCHEMAS['payroll']['paymentAmount'] = {'type': 'number', 'minimum': 0, 'maximum': 10**12}
 SCHEMAS['payroll']['expectedSettlementRevision'] = {'type': 'integer', 'minimum': 0}
 SCHEMAS['project']['supervisorsTimeline'] = {
@@ -65,6 +67,12 @@ SCHEMAS['project']['supervisorsTimeline'] = {
     }, 'required': ['name', 'phase', 'start', 'end', 'status']},
 }
 SCHEMAS['vendor']['materialIds'] = {'type': 'array', 'entity': 'inventory-item', 'maxItems': 80}
+SCHEMAS['bill']['items'] = {'type': 'array', 'maxItems': 50, 'items': {
+    'type': 'object', 'properties': fields('materialName unit hsn', 'quantity rate taxRate', ids={'materialId': 'inventory-item'}),
+    'required': ['quantity', 'rate', 'taxRate'],
+}}
+SCHEMAS['bill'].update(fields(dates='dueDate'))
+SCHEMAS['warehouse-event'].update(fields(ids={'billId': 'bill', 'billProjectId': 'project'}))
 SCHEMAS['payment']['materialName'] = {'type': 'string', 'maxLength': 4000}
 SCHEMAS['payment']['paymentType'] = {'type': 'string', 'enum': ['Advance', 'Payment']}
 SCHEMAS['expense'].update(fields('paidTo reference', ids={'paidById': 'user'}, enums={'paymentMode': ['Cash', 'UPI', 'NEFT', 'RTGS', 'Cheque', 'Card', 'Other']}))
@@ -228,7 +236,7 @@ def validate(resource, path, method, body, existing=None):
         if state.get('contractorId'):
             if any(state.get(key) for key in ('vendorId', 'materialId', 'materialName', 'billId')):
                 raise ValueError('Subcontractor payments cannot include vendor, material or vendor bill links')
-        elif not state.get('vendorId') or not (state.get('materialId') or state.get('materialName')):
+        elif not state.get('vendorId') or not (state.get('materialId') or state.get('materialName') or state.get('billId')):
             raise ValueError('Select a vendor and material, or an assigned subcontractor')
         if state.get('materialId') and state.get('materialName'):
             raise ValueError('Select one material for this payment')
@@ -282,7 +290,7 @@ def export():
     schemas['payment']['allOf'] = [{'if': {'properties': {'mode': {'const': 'Cash'}}, 'required': ['mode']},
                                   'else': {'required': ['reference'], 'properties': {'reference': {'pattern': r'.*\S.*'}}}}]
     schemas['payment']['oneOf'] = [
-        {'required': ['vendorId', 'materialId'], 'not': {'required': ['contractorId']}},
+        {'required': ['vendorId'], 'anyOf': [{'required': [key]} for key in ('materialId', 'materialName', 'billId')], 'not': {'required': ['contractorId']}},
         {'required': ['contractorId'], 'not': {'anyOf': [{'required': [key]} for key in ('vendorId', 'materialId', 'billId')]}},
     ]
     return schemas

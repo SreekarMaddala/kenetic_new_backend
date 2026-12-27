@@ -27,7 +27,7 @@ def constraints(record, before=None, action='', proposed=None):
         'employeeId': ('USERS_TABLE', f'ORG#{org}', 'USER', 'user'),
         'supervisorId': ('USERS_TABLE', f'ORG#{org}', 'USER', 'user'),
         'paidById': ('USERS_TABLE', f'ORG#{org}', 'USER', 'user'),
-        'billId': ('FINANCE_TABLE', f'ORG#{org}#PROJECT#{pid}', 'BILL', 'bill'),
+        'billId': ('FINANCE_TABLE', f"ORG#{org}#PROJECT#{record.get('billProjectId') or pid}", 'BILL', 'bill'),
     }
     for field, (table_env, pk, prefix, entity) in refs.items():
         identifier = record.get(field)
@@ -45,6 +45,11 @@ def constraints(record, before=None, action='', proposed=None):
     if kind == 'vendor':
         for identifier in record.get('materialIds', []):
             targets.append(('INVENTORY_TABLE', {'PK': f'ORG#{org}', 'SK': f'INVENTORY-ITEM#{identifier}'}, 'inventory-item', 'status', {'Inactive', 'Archived'}))
+    if kind == 'bill':
+        for line in record.get('items', []):
+            if line.get('materialId'):
+                targets.append(('INVENTORY_TABLE', {'PK': f'ORG#{org}', 'SK': 'INVENTORY-ITEM#' + line['materialId']},
+                                'inventory-item', 'status', {'Inactive', 'Archived'}))
     result = []
     for env, key, entity, status_field, invalid_states in targets:
         if record.get('status') in {'Rejected', 'Inactive', 'Disabled', 'Archived'} and entity != 'organization':

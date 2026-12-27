@@ -81,6 +81,17 @@ def payment_material(body, org, pk):
     vendor = get_table("PARTIES_TABLE").get_item(Key={"PK": f"ORG#{org}", "SK": f"VENDOR#{body.get('vendorId', '')}"}, ConsistentRead=True).get("Item")
     if not vendor or vendor.get("orgId") != org:
         raise ValueError("Choose a vendor in this organization")
+    if body.get('billId'):
+        bill = get_table('FINANCE_TABLE').get_item(Key={'PK': pk, 'SK': 'BILL#' + body['billId']}, ConsistentRead=True).get('Item')
+        if not bill or bill.get('status') != 'Approved':
+            raise ValueError('Choose an approved bill in this project')
+        if bill.get('vendorId') and bill['vendorId'] != body.get('vendorId'):
+            raise ValueError('The bill belongs to a different vendor')
+        if bill.get('items') and not body.get('materialId') and not body.get('materialName'):
+            body.update(vendorName=vendor['name'], material='Invoice ' + bill['billNumber'], materialUnit='')
+            if body.get('amount', 0) > bill.get('netPayable', bill['grossAmount']) - bill.get('paidAmount', 0):
+                raise ValueError('Payment exceeds the outstanding bill balance')
+            return
     if body.get('materialName'):
         names = {name.strip().casefold(): name.strip() for name in re.split(r'[,;\n]+', vendor.get('materialsSupplied', '')) if name.strip()}
         name = names.get(body['materialName'].strip().casefold())

@@ -57,6 +57,13 @@ def correct(identity, table, method, path, body, org, pid):
                    'reversedBy': identity.user_id, 'reversalReason': reason, 'version': source.get('version', 0) + 1}
         operations.append(versioned_put(table, source, updated))
         operations.append(audit.operation(identity, 'stock.receipt-reversed', source, updated, reason))
+        if source.get('billId'):
+            from kinetic.shared.database import get_table
+            operations.append({'Update': {'TableName': get_table('FINANCE_TABLE').name,
+                'Key': {'PK': f"ORG#{org}#PROJECT#{source['billProjectId']}",
+                        'SK': f"BILL-RECEIPT#{source['billId']}#{item_id}"},
+                'UpdateExpression': 'ADD quantity :delta', 'ConditionExpression': 'quantity >= :qty',
+                'ExpressionAttributeValues': {':delta': -quantity, ':qty': quantity}}})
     else:
         item_id = body['itemId']
         quantity = number(body['qty'], 'Adjustment quantity', True)

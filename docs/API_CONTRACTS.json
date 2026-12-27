@@ -85,6 +85,10 @@
         "pattern": "^doc_[0-9a-f]{32}$",
         "type": "string"
       },
+      "dueDate": {
+        "format": "date",
+        "type": "string"
+      },
       "expectedVersion": {
         "minimum": 0,
         "type": "integer"
@@ -93,6 +97,51 @@
         "maximum": 1000000000000,
         "minimum": 0,
         "type": "number"
+      },
+      "items": {
+        "items": {
+          "properties": {
+            "hsn": {
+              "maxLength": 4000,
+              "type": "string"
+            },
+            "materialId": {
+              "entity": "inventory-item",
+              "type": "string"
+            },
+            "materialName": {
+              "maxLength": 4000,
+              "type": "string"
+            },
+            "quantity": {
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "type": "number"
+            },
+            "rate": {
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "type": "number"
+            },
+            "taxRate": {
+              "maximum": 1000000000000,
+              "minimum": 0,
+              "type": "number"
+            },
+            "unit": {
+              "maxLength": 4000,
+              "type": "string"
+            }
+          },
+          "required": [
+            "quantity",
+            "rate",
+            "taxRate"
+          ],
+          "type": "object"
+        },
+        "maxItems": 50,
+        "type": "array"
       },
       "netPayable": {
         "maximum": 1000000000000,
@@ -1314,14 +1363,30 @@
     ],
     "oneOf": [
       {
+        "anyOf": [
+          {
+            "required": [
+              "materialId"
+            ]
+          },
+          {
+            "required": [
+              "materialName"
+            ]
+          },
+          {
+            "required": [
+              "billId"
+            ]
+          }
+        ],
         "not": {
           "required": [
             "contractorId"
           ]
         },
         "required": [
-          "vendorId",
-          "materialId"
+          "vendorId"
         ]
       },
       {
@@ -1990,6 +2055,16 @@
   "warehouse-event": {
     "additionalProperties": false,
     "properties": {
+      "billId": {
+        "entity": "bill",
+        "pattern": "^bil_[0-9a-f]{32}$",
+        "type": "string"
+      },
+      "billProjectId": {
+        "entity": "project",
+        "pattern": "^pro_[0-9a-f]{32}$",
+        "type": "string"
+      },
       "category": {
         "maxLength": 4000,
         "type": "string"
@@ -2001,6 +2076,13 @@
       },
       "date": {
         "format": "date",
+        "type": "string"
+      },
+      "destinationType": {
+        "enum": [
+          "ProjectStore",
+          "Subcontractor"
+        ],
         "type": "string"
       },
       "expectedVersion": {

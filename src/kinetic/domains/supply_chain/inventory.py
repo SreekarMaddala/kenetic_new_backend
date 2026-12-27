@@ -55,6 +55,8 @@ def stock(identity, method, path, body, pk, org, pid):
     existing = table.get_item(Key={"PK": central, "SK": event["SK"]}, ConsistentRead=True).get("Item")
     if existing:
         comparison = ("itemId", "qty", "targetProjectId", "rate", "vendorId", "issuedTo") + (() if event.get('vendorId') else ("vendor",))
+        if existing.get('billId') != body.get('billId') or existing.get('billProjectId') != body.get('billProjectId'):
+            raise ValueError('Request ID already used for a different invoice receipt')
         if existing.get('movementType', 'issue' if kind == 'issue-vouchers' else 'receipt') != movement_type or any(existing.get(k) != event.get(k) for k in comparison) or (body.get('date') and existing.get('date') != body['date']):
             raise ValueError("Request ID already used for a different movement")
         return clean(existing)
@@ -66,6 +68,11 @@ def stock(identity, method, path, body, pk, org, pid):
             raise ValueError('Choose an active vendor in this organization')
         event['vendor'] = vendor['name']
     operations = [{"Put": {"TableName": table.name, "Item": event, "ConditionExpression": "attribute_not_exists(PK)"}}]
+    if body.get('billId'):
+        if kind != 'grn':
+            raise ValueError('Link vendor invoices only to stock receipts')
+        from kinetic.domains.finance.vendor_bills import receipt_operations
+        operations.extend(receipt_operations(body, event, org))
     catalog_key = {'PK': central, 'SK': f'INVENTORY-ITEM#{item_id}'}
     catalog = table.get_item(Key=catalog_key, ConsistentRead=True).get('Item')
     if not catalog:

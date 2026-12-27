@@ -8,7 +8,7 @@ from kinetic import contracts
 from kinetic.shared import model
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_FRONTEND_ROOT = ROOT.parent / 'kenetic_new_frontend'
+DEFAULT_FRONTEND_ROOT = ROOT.parent / ('frontend' if (ROOT.parent / 'frontend/package.json').is_file() else 'kenetic_new_frontend')
 
 def ts_type(spec):
     if spec['type'] == 'array' and spec.get('items'):

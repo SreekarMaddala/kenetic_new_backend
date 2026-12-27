@@ -141,6 +141,28 @@ def move(identity, body, org, pid=None):
     if operation == 'dispatch':
         if not str(body.get('receivedBy', body.get('issuedTo', ''))).strip():
             raise ValueError('Enter the dispatched-to contact')
+        destination = body.get('destinationType', 'ProjectStore')
+        if destination not in {'ProjectStore', 'Subcontractor'}:
+            raise ValueError('Choose the project store or an assigned subcontractor')
+        if destination == 'Subcontractor':
+            contractor_id = body.get('contractorId')
+            model.validate_id('subcontractor', contractor_id)
+            contractor = get_table('PARTIES_TABLE').get_item(Key={'PK': pk, 'SK': 'SUBCONTRACTOR#' + contractor_id}, ConsistentRead=True).get('Item')
+            if not contractor or contractor.get('orgId') != org or contractor.get('type') == 'Procurement' or contractor.get('status') != 'Active':
+                raise ValueError('Choose an active subcontractor assigned to this project')
+            if not str(body.get('purpose', '')).strip():
+                raise ValueError('Work purpose is required for a subcontractor dispatch')
+            mode = body.get('recoveryMode', 'Free')
+            if mode not in {'Free', 'Recoverable'}:
+                raise ValueError('Choose a supply arrangement')
+            rate = number(body.get('recoveryRate', 0), 'Recovery rate')
+            if (mode == 'Recoverable' and rate <= 0) or (mode == 'Free' and rate):
+                raise ValueError('Enter a positive rate only for recoverable material')
+            event.update(destinationType=destination, recipientType='Subcontractor', contractorId=contractor_id,
+                         contractorName=contractor['name'], purpose=body['purpose'].strip(),
+                         recoveryMode=mode, recoveryRate=rate)
+        else:
+            event.update(destinationType='ProjectStore')
         balance(central, stock_key, quantity=-qty)
         balance(pk, transit_key, quantity=qty)
         lot = {**event, 'SK': 'TRANSFER#' + identifier, 'entityType': 'material-transfer', 'transferId': identifier,
@@ -152,7 +174,19 @@ def move(identity, body, org, pid=None):
         if not body.get('receivedBy', '').strip():
             raise ValueError('Enter the person acknowledging this movement')
         balance(pk, transit_key, quantity=-qty)
-        balance(pk if operation == 'receive' else central, stock_key, quantity=qty)
+        if operation == 'receive' and source.get('destinationType') == 'Subcontractor':
+            balance(pk, stock_key, heldQty=qty, subcontractorHeldQty=qty)
+            holding_id = model.new_id('warehouse-event', f"direct-holding|{source['transferId']}|{source['receivedQty']}|{qty}")
+            holding = {key: source[key] for key in ('orgId', 'projectId', 'targetProjectId', 'itemId', 'item', 'name', 'unit', 'category', 'date', 'purpose', 'location', 'recoveryMode', 'recoveryRate', 'contractorId', 'contractorName') if key in source}
+            holding.update(PK=pk, SK='HOLDING#' + holding_id, entityType='material-holding', holdingId=holding_id,
+                           date=body['date'],
+                           recipientType='Subcontractor', receivedBy=body['receivedBy'].strip(), qty=qty,
+                           remainingQty=qty, consumedQty=0, returnedQty=0, damagedQty=0, approvedRecoveryQty=0,
+                           version=1, createdAt=stamp)
+            writes.append({'Put': {'TableName': table.name, 'Item': holding, 'ConditionExpression': 'attribute_not_exists(PK)'}})
+            event.update(holdingId=holding_id, contractorId=source['contractorId'], contractorName=source['contractorName'], recipientType='Subcontractor')
+        else:
+            balance(pk if operation == 'receive' else central, stock_key, quantity=qty)
         after = dict(source, remainingQty=source['remainingQty'] - qty)
         field = 'receivedQty' if operation == 'receive' else 'cancelledQty'
         after[field] += qty
@@ -163,8 +197,8 @@ def move(identity, body, org, pid=None):
         recipient = body.get('recipientType')
         if recipient not in {'Company', 'Subcontractor'}:
             raise ValueError('Select company work or subcontractor work')
-        if not all(str(body.get(field, '')).strip() for field in ('receivedBy', 'purpose', 'location')):
-            raise ValueError('Received by, work purpose and location are required')
+        if not all(str(body.get(field, '')).strip() for field in ('receivedBy', 'purpose')):
+            raise ValueError('Received by and work purpose are required')
         mode = body.get('recoveryMode', 'Free')
         if mode not in {'Free', 'Recoverable'}:
             raise ValueError('Choose a supply arrangement')
